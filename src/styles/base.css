@@ -1,0 +1,84 @@
+:root {
+  --ink: #1d2330;
+  --ink-soft: #4a5265;
+  --muted: #737b8f;
+  --line: #e3e5ec;
+  --line-strong: #ccd0dc;
+  --panel: #ffffff;
+  --bg: #eef0f5;
+  --accent: #2f6df6;
+  --accent-soft: #e7eefe;
+  --danger: #cf4a4a;
+  --warn: #b26a12;
+  --radius: 10px;
+  --shadow-sm: 0 1px 2px rgb(20 26 40 / 8%);
+  --shadow-md: 0 6px 20px rgb(20 26 40 / 10%);
+  --font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-soft);
+}
+
+h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #fafbfd;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c9cdd9;
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background-clip: content-box;
+}

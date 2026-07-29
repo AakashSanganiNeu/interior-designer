@@ -1,0 +1,43 @@
+.plan {
+  display: block;
+  touch-action: none;
+  filter: drop-shadow(0 8px 18px rgb(28 34 48 / 10%));
+}
+
+.plan text {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-item {
+  cursor: grab;
+}
+
+.plan-item:hover {
+  filter: brightness(1.03) drop-shadow(0 1px 2px rgb(20 26 40 / 22%));
+}
+
+.plan-item--selected {
+  cursor: move;
+}
+
+/* Items resting on a surface get a lifted look. */
+.plan-item--stacked {
+  filter: drop-shadow(0 1.5px 1.5px rgb(20 26 40 / 35%));
+}
+
+.handle {
+  cursor: pointer;
+}
+
+.handle--rotate {
+  cursor: grab;
+}
+
+.handle--resize {
+  cursor: nwse-resize;
+}
+
+.handle:hover {
+  fill: var(--accent-soft);
+}
