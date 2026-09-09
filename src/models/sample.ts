@@ -33,6 +33,7 @@ export function createSampleRoom(): Room {
         depth: 42,
         openingWidth: 48,
         doorStyle: 'bifold',
+        heightInches: null,
       },
       {
         id: newExtensionId(),
@@ -44,6 +45,7 @@ export function createSampleRoom(): Room {
         depth: 84,
         openingWidth: 32,
         doorStyle: 'hinged',
+        heightInches: null,
       },
     ],
     items: [

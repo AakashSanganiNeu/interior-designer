@@ -39,7 +39,7 @@
   height: 26px;
   border-radius: 7px;
   background: var(--ink);
-  color: #fff;
+  color: var(--panel);
   font-size: 14px;
 }
 
@@ -61,7 +61,7 @@
 
 .toolbar__name:focus {
   border-color: var(--accent);
-  background: #fff;
+  background: var(--surface);
   outline: none;
 }
 
@@ -91,7 +91,7 @@
 button {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink-soft);
   font: inherit;
   font-size: 12.5px;
@@ -113,7 +113,7 @@ button:disabled {
 
 button.danger:hover:not(:disabled) {
   border-color: var(--danger);
-  background: #fdeeee;
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
@@ -122,7 +122,7 @@ button.danger:hover:not(:disabled) {
   padding: 2px;
   border: 1px solid var(--line-strong);
   border-radius: 9px;
-  background: #f5f6fa;
+  background: var(--surface-soft);
 }
 
 .segmented button {
@@ -133,7 +133,7 @@ button.danger:hover:not(:disabled) {
 }
 
 .segmented button.is-active {
-  background: #fff;
+  background: var(--panel);
   color: var(--accent);
   box-shadow: var(--shadow-sm);
 }
@@ -145,7 +145,7 @@ input[type='number'],
 select {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-size: 12.5px;
@@ -265,13 +265,13 @@ input[type='range'] {
 .swatch--auto {
   width: auto;
   padding: 0 7px;
-  background: #fff;
+  background: var(--surface);
   font-size: 10.5px;
   color: var(--muted);
 }
 
 .swatch--picker {
-  background: #fff;
+  background: var(--surface);
 }
 
 .palette__group {
@@ -291,7 +291,7 @@ input[type='range'] {
   align-items: center;
   border: 1px solid var(--line);
   border-radius: 9px;
-  background: #fdfdff;
+  background: var(--surface-raised);
 }
 
 .palette-card:hover {
@@ -383,7 +383,7 @@ input[type='range'] {
 .inspector__note {
   padding: 8px 10px;
   border-left: 3px solid var(--line-strong);
-  background: #f8f9fc;
+  background: var(--surface-soft);
   border-radius: 0 8px 8px 0;
 }
 
@@ -394,7 +394,7 @@ input[type='range'] {
   padding: 9px 10px;
   border: 1px solid var(--accent-soft);
   border-radius: 9px;
-  background: #f6f9ff;
+  background: var(--accent-soft);
   color: var(--ink-soft);
   font-size: 12.5px;
 }
@@ -507,4 +507,12 @@ input[type='range'] {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* A compact segmented control for icon-only choices, e.g. the theme switch. */
+.segmented--icons button {
+  min-width: 30px;
+  padding: 4px 7px;
+  font-size: 13px;
+  line-height: 1.15;
 }

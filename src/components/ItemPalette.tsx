@@ -14,10 +14,43 @@ type Props = {
   onPaintColorChange: (color: string | null) => void;
 };
 
-const EXTENSIONS: { kind: ExtensionKind; label: string; icon: string; hint: string }[] = [
-  { kind: 'closet', label: 'Walk-in closet', icon: '🧺', hint: 'Closet space attached outside the room' },
-  { kind: 'bathroom', label: 'Bathroom', icon: '🛁', hint: 'En-suite attached outside the room' },
-  { kind: 'alcove', label: 'Alcove', icon: '🧱', hint: 'Open nook attached outside the room' },
+const EXTENSIONS: { kind: ExtensionKind; label: string; icon: string; hint: string; size: string }[] = [
+  {
+    kind: 'room',
+    label: 'Another room',
+    icon: '🛏️',
+    hint: 'A second room through a door in the shared wall — rename it to anything',
+    size: "11' × 10', door",
+  },
+  {
+    kind: 'kitchen',
+    label: 'Kitchen',
+    icon: '🍳',
+    hint: 'A kitchen opening off this room',
+    size: "10' × 8' 6\", open",
+  },
+  {
+    kind: 'bathroom',
+    label: 'Bathroom',
+    icon: '🛁',
+    hint: 'En-suite attached outside the room',
+    size: "5' × 7', door",
+  },
+  {
+    kind: 'closet',
+    label: 'Walk-in closet',
+    icon: '🧺',
+    hint: 'Closet space attached outside the room',
+    size: "6' × 2' 6\", bifold",
+  },
+  {
+    kind: 'hallway',
+    label: 'Hallway',
+    icon: '🚶',
+    hint: 'A corridor leading away from this room',
+    size: "3' 6\" × 8', open",
+  },
+  { kind: 'alcove', label: 'Alcove', icon: '🧱', hint: 'Open nook attached outside the room', size: "5' × 2' 6\"" },
 ];
 
 export function ItemPalette({ onAdd, onAddExtension, paintColor, onPaintColorChange }: Props) {
@@ -75,7 +108,7 @@ export function ItemPalette({ onAdd, onAddExtension, paintColor, onPaintColorCha
 
       {!query.trim() && (
         <div className="palette__group">
-          <h3>Extra spaces</h3>
+          <h3>Attached rooms &amp; spaces</h3>
           <div className="palette__grid">
             {EXTENSIONS.map((entry) => (
               <div key={entry.kind} className="palette-card">
@@ -91,7 +124,7 @@ export function ItemPalette({ onAdd, onAddExtension, paintColor, onPaintColorCha
                   </span>
                   <span className="palette-card__text">
                     <span className="palette-card__label">{entry.label}</span>
-                    <span className="palette-card__dims">attaches to a wall</span>
+                    <span className="palette-card__dims">{entry.size}</span>
                   </span>
                 </button>
               </div>

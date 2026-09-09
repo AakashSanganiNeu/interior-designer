@@ -21,6 +21,7 @@ import { readableInk } from '../utils/color';
 import { ItemGlyph } from './ItemGlyph';
 import type { EditorSettings } from '../state/settings';
 import { DRAG_MIME } from '../state/settings';
+import type { PlanPalette } from '../styles/theme';
 
 /** Inches of blank space reserved around the room for rulers and dimensions. */
 const MARGIN = 20;
@@ -51,6 +52,8 @@ type Props = EditorHandlers & {
   selectedId: string | null;
   selectedExtensionId: string | null;
   settings: EditorSettings;
+  /** Light or dark plan colours; SVG attributes cannot read CSS variables. */
+  palette: PlanPalette;
 };
 
 /** Distance along a wall, in the direction that wall's `along` is measured. */
@@ -58,7 +61,7 @@ function alongOf(wall: WallSide, point: Vec2): number {
   return wall === 'top' || wall === 'bottom' ? point.x : point.y;
 }
 
-export function RoomEditor2D({ room, selectedId, selectedExtensionId, settings, ...handlers }: Props) {
+export function RoomEditor2D({ room, selectedId, selectedExtensionId, settings, palette, ...handlers }: Props) {
   /** The scrollable area; the plan is scaled to fit exactly this box. */
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -246,6 +249,7 @@ export function RoomEditor2D({ room, selectedId, selectedExtensionId, settings, 
           <Shell
             room={room}
             px={px}
+            palette={palette}
             selectedExtensionId={selectedExtensionId}
             onExtensionPointerDown={(event, extension) =>
               beginDrag(event, {
@@ -261,17 +265,17 @@ export function RoomEditor2D({ room, selectedId, selectedExtensionId, settings, 
           {settings.showGrid && (
             <g className="plan__grid">
               {gridLines.minor.map((line, i) => (
-                <line key={`n${i}`} {...line} stroke="#e6e3dc" strokeWidth={px(1)} />
+                <line key={`n${i}`} {...line} stroke={palette.gridMinor} strokeWidth={px(1)} />
               ))}
               {gridLines.major.map((line, i) => (
-                <line key={`m${i}`} {...line} stroke="#d6d2c8" strokeWidth={px(1)} />
+                <line key={`m${i}`} {...line} stroke={palette.gridMajor} strokeWidth={px(1)} />
               ))}
             </g>
           )}
 
-          <Rulers room={room} bounds={bounds} px={px} />
+          <Rulers room={room} bounds={bounds} px={px} palette={palette} />
 
-          {hostCandidate && <HostHighlight room={room} hostId={hostCandidate} px={px} />}
+          {hostCandidate && <HostHighlight room={room} hostId={hostCandidate} px={px} palette={palette} />}
 
           {ordered.map((item) => {
             const isSelected = item.id === selectedId;
@@ -289,7 +293,7 @@ export function RoomEditor2D({ room, selectedId, selectedExtensionId, settings, 
                   })
                 }
               >
-                <ItemGlyph item={item} />
+                <ItemGlyph item={item} palette={palette} />
                 <ItemLabel item={item} px={px} />
                 {colliding && (
                   <rect
@@ -298,7 +302,7 @@ export function RoomEditor2D({ room, selectedId, selectedExtensionId, settings, 
                     width={item.size.width}
                     height={item.size.depth}
                     fill="none"
-                    stroke="#d94f4f"
+                    stroke={palette.danger}
                     strokeWidth={px(2)}
                     strokeDasharray={`${px(6)} ${px(4)}`}
                     pointerEvents="none"
@@ -312,6 +316,7 @@ export function RoomEditor2D({ room, selectedId, selectedExtensionId, settings, 
             <SelectionOverlay
               item={selected}
               px={px}
+              palette={palette}
               onRotateStart={(event) =>
                 beginDrag(event, { mode: 'rotate', id: selected.id, center: selected.position })
               }
@@ -340,13 +345,6 @@ function subtract(a: Vec2, b: Vec2): Vec2 {
   return { x: a.x - b.x, y: a.y - b.y };
 }
 
-const FLOOR_FILL: Record<string, string> = {
-  room: '#fbfaf7',
-  closet: '#f4f1ea',
-  bathroom: '#eef4f6',
-  alcove: '#f7f6f2',
-};
-
 /**
  * The floor and walls of the room and each extension. The shared wall is drawn
  * with a gap where the extension opens into the room, so the two read as one
@@ -355,11 +353,13 @@ const FLOOR_FILL: Record<string, string> = {
 function Shell({
   room,
   px,
+  palette,
   selectedExtensionId,
   onExtensionPointerDown,
 }: {
   room: Room;
   px: (value: number) => number;
+  palette: PlanPalette;
   selectedExtensionId: string | null;
   onExtensionPointerDown: (event: React.PointerEvent, extension: RoomExtension) => void;
 }) {
@@ -376,7 +376,7 @@ function Shell({
             width={region.maxX - region.minX + t}
             height={region.maxY - region.minY + t}
             fill="none"
-            stroke="#b9bfd0"
+            stroke={palette.wall}
             strokeWidth={t}
           />
           <rect
@@ -384,7 +384,7 @@ function Shell({
             y={region.minY}
             width={region.maxX - region.minX}
             height={region.maxY - region.minY}
-            fill={FLOOR_FILL[region.kind] ?? FLOOR_FILL.room}
+            fill={palette.floor[region.kind] ?? palette.floor.room}
             className={region.extension ? 'plan__extensionFloor' : undefined}
             onPointerDown={
               region.extension ? (event) => onExtensionPointerDown(event, region.extension!) : undefined
@@ -394,7 +394,7 @@ function Shell({
       ))}
 
       {room.extensions.map((extension) => (
-        <Doorway key={extension.id} room={room} extension={extension} px={px} />
+        <Doorway key={extension.id} room={room} extension={extension} px={px} palette={palette} />
       ))}
 
       {room.extensions.map((extension) => {
@@ -409,7 +409,7 @@ function Shell({
                 width={region.maxX - region.minX}
                 height={region.maxY - region.minY}
                 fill="none"
-                stroke="#2f6df6"
+                stroke={palette.accent}
                 strokeWidth={px(2)}
               />
             )}
@@ -421,16 +421,16 @@ function Shell({
                 width={px(104)}
                 height={px(21)}
                 rx={px(10)}
-                fill="#ffffff"
+                fill={palette.labelFill}
                 fillOpacity={0.86}
-                stroke={selected ? '#2f6df6' : '#dfe2e9'}
+                stroke={selected ? palette.accent : palette.labelStroke}
                 strokeWidth={px(1)}
               />
               <text
                 fontSize={px(10)}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fill={selected ? '#2f6df6' : '#6b7386'}
+                fill={selected ? palette.labelInk : palette.labelInkMuted}
                 style={{ userSelect: 'none' }}
               >
                 {extension.name} · {formatInches(extension.width)} × {formatInches(extension.depth)}
@@ -448,12 +448,14 @@ function Doorway({
   room,
   extension,
   px,
+  palette,
 }: {
   room: Room;
   extension: RoomExtension;
   px: (value: number) => number;
+  palette: PlanPalette;
 }) {
-  const { start, end } = extensionOpening(extension);
+  const { start, end } = extensionOpening(room, extension);
   if (end - start <= 0.5) return null;
   const t = WALL_THICKNESS;
   const horizontal = extension.wall === 'top' || extension.wall === 'bottom';
@@ -492,12 +494,12 @@ function Doorway({
 
   return (
     <g pointerEvents="none">
-      <rect {...gap} fill={FLOOR_FILL.room} />
+      <rect {...gap} fill={palette.floor.room} />
       {jambs.map((jamb, index) => (
-        <line key={index} {...jamb} stroke="#b9bfd0" strokeWidth={px(1.5)} />
+        <line key={index} {...jamb} stroke={palette.wall} strokeWidth={px(1.5)} />
       ))}
       {leaves.map((leaf, index) => (
-        <rect key={index} {...leaf} fill="#d7dbe4" stroke="#9aa1b4" strokeWidth={px(0.8)} />
+        <rect key={index} {...leaf} fill={palette.doorLeaf} stroke={palette.doorLine} strokeWidth={px(0.8)} />
       ))}
       {extension.doorStyle === 'hinged' && (
         <path
@@ -511,7 +513,7 @@ function Doorway({
                 } ${gap.x + t / 2 + (extension.wall === 'left' ? end - start : -(end - start))} ${start}`
           }
           fill="none"
-          stroke="#9aa1b4"
+          stroke={palette.doorLine}
           strokeWidth={px(1)}
           strokeDasharray={`${px(4)} ${px(3)}`}
         />
@@ -525,10 +527,12 @@ function HostHighlight({
   room,
   hostId,
   px,
+  palette,
 }: {
   room: Room;
   hostId: string;
   px: (value: number) => number;
+  palette: PlanPalette;
 }) {
   const host = room.items.find((item) => item.id === hostId);
   if (!host) return null;
@@ -540,9 +544,9 @@ function HostHighlight({
         width={host.size.width}
         height={host.size.depth}
         rx={2}
-        fill="#2f6df6"
-        fillOpacity={0.1}
-        stroke="#2f6df6"
+        fill={palette.accent}
+        fillOpacity={0.14}
+        stroke={palette.accent}
         strokeWidth={px(2)}
         strokeDasharray={`${px(5)} ${px(4)}`}
       />
@@ -568,7 +572,17 @@ function buildGrid(room: Room) {
  * Foot ticks and overall dimensions, kept outside everything that is drawn so
  * they never run across an extension.
  */
-function Rulers({ room, bounds, px }: { room: Room; bounds: Bounds; px: (value: number) => number }) {
+function Rulers({
+  room,
+  bounds,
+  px,
+  palette,
+}: {
+  room: Room;
+  bounds: Bounds;
+  px: (value: number) => number;
+  palette: PlanPalette;
+}) {
   const font = px(11);
   const rulerY = bounds.minY - WALL_THICKNESS;
   const rulerX = bounds.minX - WALL_THICKNESS;
@@ -583,9 +597,9 @@ function Rulers({ room, bounds, px }: { room: Room; bounds: Bounds; px: (value: 
     <g className="plan__rulers" pointerEvents="none">
       {ticks(room.widthInches).map((inches) => (
         <g key={`x${inches}`}>
-          <line x1={inches} y1={rulerY} x2={inches} y2={rulerY - px(5)} stroke="#9aa1b4" strokeWidth={px(1)} />
+          <line x1={inches} y1={rulerY} x2={inches} y2={rulerY - px(5)} stroke={palette.ruler} strokeWidth={px(1)} />
           {inches % 24 === 0 && (
-            <text x={inches} y={rulerY - px(9)} fontSize={font} textAnchor="middle" fill="#7c8397">
+            <text x={inches} y={rulerY - px(9)} fontSize={font} textAnchor="middle" fill={palette.rulerInk}>
               {inches / 12}'
             </text>
           )}
@@ -593,7 +607,7 @@ function Rulers({ room, bounds, px }: { room: Room; bounds: Bounds; px: (value: 
       ))}
       {ticks(room.depthInches).map((inches) => (
         <g key={`y${inches}`}>
-          <line x1={rulerX} y1={inches} x2={rulerX - px(5)} y2={inches} stroke="#9aa1b4" strokeWidth={px(1)} />
+          <line x1={rulerX} y1={inches} x2={rulerX - px(5)} y2={inches} stroke={palette.ruler} strokeWidth={px(1)} />
           {inches % 24 === 0 && (
             <text
               x={rulerX - px(9)}
@@ -601,7 +615,7 @@ function Rulers({ room, bounds, px }: { room: Room; bounds: Bounds; px: (value: 
               fontSize={font}
               textAnchor="end"
               dominantBaseline="middle"
-              fill="#7c8397"
+              fill={palette.rulerInk}
             >
               {inches / 12}'
             </text>
@@ -613,12 +627,14 @@ function Rulers({ room, bounds, px }: { room: Room; bounds: Bounds; px: (value: 
         to={{ x: room.widthInches, y: dimY }}
         label={formatInches(room.widthInches)}
         px={px}
+        palette={palette}
       />
       <DimensionLine
         from={{ x: dimX, y: 0 }}
         to={{ x: dimX, y: room.depthInches }}
         label={formatInches(room.depthInches)}
         px={px}
+        palette={palette}
         vertical
       />
     </g>
@@ -630,12 +646,14 @@ function DimensionLine({
   to,
   label,
   px,
+  palette,
   vertical = false,
 }: {
   from: Vec2;
   to: Vec2;
   label: string;
   px: (value: number) => number;
+  palette: PlanPalette;
   vertical?: boolean;
 }) {
   const midX = (from.x + to.x) / 2;
@@ -643,13 +661,13 @@ function DimensionLine({
   const cap = px(4);
   return (
     <g>
-      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#9aa1b4" strokeWidth={px(1)} />
+      <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={palette.ruler} strokeWidth={px(1)} />
       <line
         x1={vertical ? from.x - cap : from.x}
         y1={vertical ? from.y : from.y - cap}
         x2={vertical ? from.x + cap : from.x}
         y2={vertical ? from.y : from.y + cap}
-        stroke="#9aa1b4"
+        stroke={palette.ruler}
         strokeWidth={px(1)}
       />
       <line
@@ -657,7 +675,7 @@ function DimensionLine({
         y1={vertical ? to.y : to.y - cap}
         x2={vertical ? to.x + cap : to.x}
         y2={vertical ? to.y : to.y + cap}
-        stroke="#9aa1b4"
+        stroke={palette.ruler}
         strokeWidth={px(1)}
       />
       <text
@@ -666,7 +684,7 @@ function DimensionLine({
         fontSize={px(12)}
         textAnchor="middle"
         dominantBaseline="middle"
-        fill="#5c6376"
+        fill={palette.dimensionInk}
         transform={vertical ? `rotate(-90 ${midX} ${midY})` : undefined}
       >
         <tspan dy={vertical ? 0 : px(-5)}>{label}</tspan>
@@ -698,11 +716,13 @@ function ItemLabel({ item, px }: { item: RoomItem; px: (value: number) => number
 function SelectionOverlay({
   item,
   px,
+  palette,
   onRotateStart,
   onResizeStart,
 }: {
   item: RoomItem;
   px: (value: number) => number;
+  palette: PlanPalette;
   onRotateStart: (event: React.PointerEvent) => void;
   onResizeStart: (event: React.PointerEvent) => void;
 }) {
@@ -720,17 +740,17 @@ function SelectionOverlay({
           width={item.size.width}
           height={item.size.depth}
           fill="none"
-          stroke="#2f6df6"
+          stroke={palette.accent}
           strokeWidth={px(1.5)}
           pointerEvents="none"
         />
-        <line x1={0} y1={-hd} x2={0} y2={-rotateOffset} stroke="#2f6df6" strokeWidth={px(1)} pointerEvents="none" />
+        <line x1={0} y1={-hd} x2={0} y2={-rotateOffset} stroke={palette.accent} strokeWidth={px(1)} pointerEvents="none" />
         <circle
           cx={0}
           cy={-rotateOffset}
           r={handle}
-          fill="#ffffff"
-          stroke="#2f6df6"
+          fill={palette.handleFill}
+          stroke={palette.accent}
           strokeWidth={px(1.5)}
           className="handle handle--rotate"
           onPointerDown={onRotateStart}
@@ -741,8 +761,8 @@ function SelectionOverlay({
           width={handle * 2}
           height={handle * 2}
           rx={handle / 2}
-          fill="#ffffff"
-          stroke="#2f6df6"
+          fill={palette.handleFill}
+          stroke={palette.accent}
           strokeWidth={px(1.5)}
           className="handle handle--resize"
           onPointerDown={onResizeStart}
@@ -752,7 +772,7 @@ function SelectionOverlay({
         y={-hy - px(10)}
         fontSize={px(11)}
         textAnchor="middle"
-        fill="#2f6df6"
+        fill={palette.accent}
         pointerEvents="none"
         style={{ userSelect: 'none' }}
       >

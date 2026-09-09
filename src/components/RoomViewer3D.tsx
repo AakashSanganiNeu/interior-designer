@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { definitionFor } from '../models/catalog';
 import type { Room, RoomExtension, RoomItem } from '../models/room';
 import {
@@ -12,21 +19,31 @@ import {
   planBounds,
   regionsOf,
   rotationForWall,
+  sharedRange,
   wallPlacementOf,
 } from '../utils/geometry';
 import type { Region, Wall } from '../utils/geometry';
 import { darken, lighten } from '../utils/color';
+import { scenePalette } from '../styles/theme';
+import type { ScenePalette, ThemeName } from '../styles/theme';
 
 type Props = {
   room: Room;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  theme: ThemeName;
+  /** Ambient occlusion and antialiasing passes; off for weaker machines. */
+  depthEffects: boolean;
 };
 
-const FLOOR_COLOR = '#d8cdbc';
-const WALL_COLOR = '#eceae4';
+type Lights = {
+  sun: THREE.DirectionalLight;
+  fill: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  ambient: THREE.AmbientLight;
+};
 
-export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
+export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<{
     scene: THREE.Scene;
@@ -35,7 +52,10 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
     controls: OrbitControls;
     shell: THREE.Group;
     itemsRoot: THREE.Group;
+    lights: Lights;
   } | null>(null);
+  /** Post-processing chain, present only while depth effects are on. */
+  const postRef = useRef<{ composer: EffectComposer; gtao: GTAOPass } | null>(null);
   const meshesRef = useRef(new Map<string, { group: THREE.Group; signature: string }>());
   const wallsRef = useRef<Map<string, THREE.Group> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +63,10 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
   selectRef.current = onSelect;
   const roomRef = useRef(room);
   roomRef.current = room;
+  const paletteRef = useRef(scenePalette(theme));
+  paletteRef.current = scenePalette(theme);
   const frameRef = useRef<(() => void) | null>(null);
+  const resizeRef = useRef<(() => void) | null>(null);
 
   // One-time renderer/scene setup.
   useEffect(() => {
@@ -65,10 +88,18 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Filmic tone mapping keeps the bright wall tones off the clipping point.
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#eef1f6');
+
+    // An image-based environment gives every surface a soft gradient instead of
+    // the flat shading a bare directional light produces.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = environment;
+    pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(50, 1, 1, 6000);
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -78,20 +109,27 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
     controls.minDistance = 24;
     controls.maxDistance = 3000;
 
-    scene.add(new THREE.HemisphereLight('#ffffff', '#b9b2a5', 1.5));
-    const sun = new THREE.DirectionalLight('#fff6e8', 1.9);
+    const hemi = new THREE.HemisphereLight('#ffffff', '#b9b2a5', 1.1);
+    const sun = new THREE.DirectionalLight('#fff6e8', 2.6);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 2000;
-    scene.add(sun);
-    scene.add(new THREE.AmbientLight('#ffffff', 0.35));
+    sun.shadow.camera.far = 4000;
+    // Inch-scale scenes need a hand-set bias, or contact shadows crawl.
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.6;
+    // A shadowless counter-light keeps the sun's shadow side from going flat.
+    const fill = new THREE.DirectionalLight('#ffffff', 0.5);
+    const ambient = new THREE.AmbientLight('#ffffff', 0.18);
+    scene.add(hemi, sun, sun.target, fill, ambient);
 
     const shell = new THREE.Group();
     const itemsRoot = new THREE.Group();
     scene.add(shell, itemsRoot);
 
-    sceneRef.current = { scene, camera, renderer, controls, shell, itemsRoot };
+    const lights: Lights = { sun, fill, hemi, ambient };
+    sceneRef.current = { scene, camera, renderer, controls, shell, itemsRoot, lights };
+    applyScene(scene, renderer, lights, paletteRef.current, roomRef.current);
 
     // Re-frame on resize until the viewer has been orbited by hand.
     let userMoved = false;
@@ -109,10 +147,13 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
       const width = Math.max(1, mount.clientWidth);
       const height = Math.max(1, mount.clientHeight);
       renderer.setSize(width, height);
+      postRef.current?.composer.setSize(width, height);
+      postRef.current?.gtao.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       if (!userMoved) frameCamera(camera, controls, roomRef.current);
     };
+    resizeRef.current = resize;
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
@@ -121,12 +162,10 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
     const tick = () => {
       frame = requestAnimationFrame(tick);
       controls.update();
-      const target = controls.target;
-      sun.position.set(target.x + 220, 400, target.z - 180);
-      sun.target.position.copy(target);
-      sun.target.updateMatrixWorld();
       hideWallsInFront(wallsRef.current, meshesRef.current, camera.position, roomRef.current);
-      renderer.render(scene, camera);
+      const post = postRef.current;
+      if (post) post.composer.render();
+      else renderer.render(scene, camera);
     };
     tick();
 
@@ -166,7 +205,9 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      resizeRef.current = null;
       disposeTree(scene);
+      environment.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       meshesRef.current.clear();
@@ -174,29 +215,94 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
     };
   }, []);
 
-  // Re-frame whenever the room's shape changes.
+  // Re-frame whenever the plan's outline changes.
   useEffect(() => {
     frameRef.current?.();
-  }, [room.widthInches, room.depthInches, room.heightInches]);
+  }, [room.widthInches, room.depthInches, room.heightInches, room.extensions.length]);
+
+  /**
+   * Light, fog and exposure follow the theme; dark mode is a night scene lit
+   * mostly by the lamps in the room. The sun is also re-aimed here, since its
+   * shadow frustum has to cover the whole plan.
+   */
+  useEffect(() => {
+    const context = sceneRef.current;
+    if (!context) return;
+    applyScene(context.scene, context.renderer, context.lights, scenePalette(theme), room);
+  }, [theme, room]);
+
+  // The post-processing chain, rebuilt when the depth-effects toggle changes.
+  useEffect(() => {
+    const context = sceneRef.current;
+    if (!context || !depthEffects) return;
+    const { renderer, scene, camera } = context;
+    const size = renderer.getSize(new THREE.Vector2());
+
+    let post: { composer: EffectComposer; gtao: GTAOPass };
+    try {
+      const composer = new EffectComposer(renderer);
+      composer.setSize(size.x, size.y);
+      composer.addPass(new RenderPass(scene, camera));
+      const gtao = new GTAOPass(scene, camera, size.x, size.y);
+      // Radii are in inches. Two and a half feet of gather is what reads as
+      // depth at room scale; a hand's width only darkens the seams.
+      gtao.updateGtaoMaterial({
+        radius: 30,
+        distanceExponent: 1,
+        thickness: 24,
+        scale: 1,
+        samples: 16,
+        screenSpaceRadius: false,
+      });
+      gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 3, samples: 16 });
+      gtao.output = GTAOPass.OUTPUT.Default;
+      // Above 1 the occlusion reads as depth rather than a faint smudge.
+      gtao.blendIntensity = 1.25;
+      composer.addPass(gtao);
+      composer.addPass(new OutputPass());
+      composer.addPass(new SMAAPass());
+      post = { composer, gtao };
+    } catch (cause) {
+      console.warn('Depth effects are unavailable on this device.', cause);
+      return;
+    }
+
+    postRef.current = post;
+    fitAmbientOcclusion(post.gtao, roomRef.current);
+    resizeRef.current?.();
+    return () => {
+      postRef.current = null;
+      for (const pass of post.composer.passes) pass.dispose?.();
+      post.composer.dispose();
+    };
+  }, [depthEffects]);
+
+  // Ambient occlusion is clipped to the plan, so the ground stays clean.
+  useEffect(() => {
+    const gtao = postRef.current?.gtao;
+    if (gtao) fitAmbientOcclusion(gtao, room);
+  }, [room.widthInches, room.depthInches, room.heightInches, room.extensions]);
 
   // Floor and walls: rebuilt only when the shell or one of its openings changes.
   const shellKey = useMemo(
     () =>
       JSON.stringify([
+        theme,
         room.widthInches,
         room.depthInches,
         room.heightInches,
+        room.extensions,
         room.items
           .filter((item) => definitionFor(item.type).mount === 'wall')
           .map((item) => [item.type, item.position.x, item.position.y, item.size.width, item.size.height, item.properties.sillHeight]),
       ]),
-    [room],
+    [room, theme],
   );
 
   useEffect(() => {
     const context = sceneRef.current;
     if (!context) return;
-    const { group, wallGroups } = buildShell(roomRef.current);
+    const { group, wallGroups } = buildShell(roomRef.current, paletteRef.current);
     context.shell.add(group);
     wallsRef.current = wallGroups;
     return () => {
@@ -215,7 +321,7 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
 
     for (const item of room.items) {
       seen.add(item.id);
-      const signature = itemSignature(item, room);
+      const signature = itemSignature(item, room, theme);
       const existing = meshes.get(item.id);
       if (existing && existing.signature === signature) continue;
       if (existing) {
@@ -223,10 +329,11 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
         disposeTree(existing.group);
         meshes.delete(item.id);
       }
+      const palette = scenePalette(theme);
       const group =
         definitionFor(item.type).mount === 'wall'
-          ? buildWallFitting(item, room)
-          : buildFloorItem(item, elevationOf(item, room));
+          ? buildWallFitting(item, room, palette)
+          : buildFloorItem(item, elevationOf(item, room), palette);
       if (!group) continue;
       context.itemsRoot.add(group);
       meshes.set(item.id, { group, signature });
@@ -238,7 +345,7 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
       disposeTree(entry.group);
       meshes.delete(id);
     }
-  }, [room]);
+  }, [room, theme]);
 
   // Selection outline.
   useEffect(() => {
@@ -250,7 +357,7 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
     const box = new THREE.BoxGeometry(item.size.width + 1, item.size.height + 1, item.size.depth + 1);
     const outline = new THREE.LineSegments(
       new THREE.EdgesGeometry(box),
-      new THREE.LineBasicMaterial({ color: '#2f6df6' }),
+      new THREE.LineBasicMaterial({ color: scenePalette(theme).outline }),
     );
     outline.position.y = item.size.height / 2;
     outline.renderOrder = 2;
@@ -260,7 +367,7 @@ export function RoomViewer3D({ room, selectedId, onSelect }: Props) {
       box.dispose();
       disposeTree(outline);
     };
-  }, [room, selectedId]);
+  }, [room, selectedId, theme]);
 
   if (error) {
     return (
@@ -303,18 +410,86 @@ function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, r
   controls.update();
 }
 
-/** Anything that changes an item's geometry invalidates its cached mesh. */
-function itemSignature(item: RoomItem, room: Room): string {
+/** Anything that changes an item's geometry or palette invalidates its mesh. */
+function itemSignature(item: RoomItem, room: Room, theme: ThemeName): string {
   const wallContext = definitionFor(item.type).mount === 'wall' ? [room.widthInches, room.depthInches] : null;
-  return JSON.stringify([item, wallContext, elevationOf(item, room)]);
+  return JSON.stringify([item, wallContext, elevationOf(item, room), theme]);
+}
+
+/**
+ * Applies a theme to the scene: sky, fog, exposure and the light rig. The sun
+ * is aimed across the plan and its shadow frustum sized to cover it, which is
+ * what makes furniture actually cast shadows at this scale.
+ */
+function applyScene(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+  lights: Lights,
+  palette: ScenePalette,
+  room: Room,
+): void {
+  const bounds = planBounds(room);
+  const centre = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minY + bounds.maxY) / 2);
+  const radius = Math.hypot(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) / 2 + 24;
+
+  scene.background = new THREE.Color(palette.background);
+  scene.fog = new THREE.Fog(palette.background, radius * palette.fogNear, radius * palette.fogFar);
+  scene.environmentIntensity = palette.envIntensity;
+  renderer.toneMappingExposure = palette.exposure;
+
+  lights.hemi.color.set(palette.skyColor);
+  lights.hemi.groundColor.set(palette.groundLightColor);
+  lights.hemi.intensity = palette.hemiIntensity;
+  lights.ambient.intensity = palette.ambient;
+
+  lights.sun.color.set(palette.sunColor);
+  lights.sun.intensity = palette.sunIntensity;
+  lights.sun.position.copy(centre).add(new THREE.Vector3(radius * 1.1, radius * 1.7 + 120, -radius * 0.9));
+  lights.sun.target.position.copy(centre);
+  lights.sun.target.updateMatrixWorld();
+
+  const half = radius * 1.6;
+  const shadowCamera = lights.sun.shadow.camera;
+  shadowCamera.left = -half;
+  shadowCamera.right = half;
+  shadowCamera.top = half;
+  shadowCamera.bottom = -half;
+  shadowCamera.far = radius * 6 + 600;
+  shadowCamera.updateProjectionMatrix();
+
+  lights.fill.color.set(palette.skyColor);
+  lights.fill.intensity = palette.sunIntensity * 0.22;
+  lights.fill.position.copy(centre).add(new THREE.Vector3(-radius, radius, radius * 1.2));
+}
+
+/** Limits ambient occlusion to the plan, so the open ground stays untouched. */
+function fitAmbientOcclusion(gtao: GTAOPass, room: Room): void {
+  const bounds = planBounds(room);
+  gtao.setSceneClipBox(
+    new THREE.Box3(
+      new THREE.Vector3(bounds.minX - 24, -12, bounds.minY - 24),
+      new THREE.Vector3(bounds.maxX + 24, room.heightInches + 24, bounds.maxY + 24),
+    ),
+  );
 }
 
 function material(color: string, options: THREE.MeshStandardMaterialParameters = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.02, ...options });
 }
 
+/**
+ * Furniture reads better with a slightly rounded edge: it catches the light and
+ * gives ambient occlusion something to bite on. Panels too thin to round off
+ * (a poster, a pane of glass) stay as plain boxes.
+ */
+function boxGeometry(width: number, height: number, depth: number): THREE.BufferGeometry {
+  const smallest = Math.min(width, height, depth);
+  if (smallest < 1.5) return new THREE.BoxGeometry(width, height, depth);
+  return new RoundedBoxGeometry(width, height, depth, 2, Math.min(0.7, smallest / 6));
+}
+
 function box(width: number, height: number, depth: number, color: string, options?: THREE.MeshStandardMaterialParameters) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material(color, options));
+  const mesh = new THREE.Mesh(boxGeometry(width, height, depth), material(color, options));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -366,15 +541,17 @@ function hideWallsInFront(
   }
 }
 
-function buildShell(room: Room): { group: THREE.Group; wallGroups: Map<WallKey, THREE.Group> } {
+function buildShell(
+  room: Room,
+  palette: ScenePalette,
+): { group: THREE.Group; wallGroups: Map<WallKey, THREE.Group> } {
   const group = new THREE.Group();
-  const H = room.heightInches;
   const regions = regionsOf(room);
   const bounds = planBounds(room);
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry((bounds.maxX - bounds.minX) * 3 + 800, (bounds.maxY - bounds.minY) * 3 + 800),
-    material('#e3e6ec', { roughness: 1 }),
+    material(palette.ground, { roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set((bounds.minX + bounds.maxX) / 2, -0.6, (bounds.minY + bounds.maxY) / 2);
@@ -385,9 +562,10 @@ function buildShell(room: Room): { group: THREE.Group; wallGroups: Map<WallKey, 
   const walls: Wall[] = ['top', 'right', 'bottom', 'left'];
 
   for (const region of regions) {
+    const H = region.height;
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(region.maxX - region.minX, region.maxY - region.minY),
-      material(region.kind === 'bathroom' ? '#cdd6da' : FLOOR_COLOR, { roughness: 0.9 }),
+      material(palette.floor[region.kind] ?? palette.floor.room, { roughness: 0.9 }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set((region.minX + region.maxX) / 2, 0, (region.minY + region.maxY) / 2);
@@ -395,9 +573,6 @@ function buildShell(room: Room): { group: THREE.Group; wallGroups: Map<WallKey, 
     group.add(floor);
 
     for (const wall of walls) {
-      // An extension's shared side is covered by the room's own wall.
-      if (region.extension && wall === oppositeWall(region.extension.wall)) continue;
-
       const container = new THREE.Group();
       wallGroups.set(wallKey(region.id, wall), container);
       group.add(container);
@@ -411,8 +586,8 @@ function buildShell(room: Room): { group: THREE.Group; wallGroups: Map<WallKey, 
         const height = piece.top - piece.bottom;
         if (along <= 0.01 || height <= 0.01) continue;
         const mesh = horizontal
-          ? box(along, height, WALL_THICKNESS, WALL_COLOR, { roughness: 0.95 })
-          : box(WALL_THICKNESS, height, along, WALL_COLOR, { roughness: 0.95 });
+          ? box(along, height, WALL_THICKNESS, palette.wall, { roughness: 0.95 })
+          : box(WALL_THICKNESS, height, along, palette.wall, { roughness: 0.95 });
         const mid = (piece.start + piece.end) / 2;
         const y = (piece.bottom + piece.top) / 2;
         switch (wall) {
@@ -436,20 +611,32 @@ function buildShell(room: Room): { group: THREE.Group; wallGroups: Map<WallKey, 
 
   // Doors in the openings that connect the extensions to the room.
   for (const extension of room.extensions) {
-    const leaves = buildExtensionDoor(room, extension);
+    const leaves = buildExtensionDoor(room, extension, palette);
     if (leaves) group.add(leaves);
   }
 
   return { group, wallGroups };
 }
 
-/** Height of the doorway an extension opens in the shared wall. */
+/**
+ * Height of the doorway an extension opens in the shared wall. An open space
+ * shares its full height with the room; a doorway is door-height.
+ */
 function extensionOpeningHeight(room: Room, extension: RoomExtension): number {
-  return extension.doorStyle === 'open' ? room.heightInches : Math.min(room.heightInches, 82);
+  const usable = Math.min(room.heightInches, extension.heightInches ?? room.heightInches);
+  return extension.doorStyle === 'open' ? usable : Math.min(usable, 82);
 }
 
 function openingsForWall(room: Room, region: Region, wall: Wall): Opening[] {
   const openings: Opening[] = [];
+  const height = region.height;
+
+  // Where an attached space meets the room, the room's wall already stands, so
+  // only the stretches that overhang the room's corner need building here.
+  if (region.extension && wall === oppositeWall(region.extension.wall)) {
+    const shared = sharedRange(room, region.extension);
+    openings.push({ start: shared.start, end: shared.end, bottom: 0, top: height });
+  }
 
   for (const item of room.items) {
     const def = definitionFor(item.type);
@@ -462,7 +649,7 @@ function openingsForWall(room: Room, region: Region, wall: Wall): Opening[] {
       start: along - item.size.width / 2,
       end: along + item.size.width / 2,
       bottom,
-      top: Math.min(room.heightInches, bottom + item.size.height),
+      top: Math.min(height, bottom + item.size.height),
     });
   }
 
@@ -470,7 +657,7 @@ function openingsForWall(room: Room, region: Region, wall: Wall): Opening[] {
   if (!region.extension) {
     for (const extension of room.extensions) {
       if (extension.wall !== wall) continue;
-      const { start, end } = extensionOpening(extension);
+      const { start, end } = extensionOpening(room, extension);
       if (end - start <= 0.5) continue;
       openings.push({ start, end, bottom: 0, top: extensionOpeningHeight(room, extension) });
     }
@@ -480,9 +667,13 @@ function openingsForWall(room: Room, region: Region, wall: Wall): Opening[] {
 }
 
 /** Leaves hung in an extension's doorway, matching its door style. */
-function buildExtensionDoor(room: Room, extension: RoomExtension): THREE.Group | null {
+function buildExtensionDoor(
+  room: Room,
+  extension: RoomExtension,
+  palette: ScenePalette,
+): THREE.Group | null {
   if (extension.doorStyle === 'open') return null;
-  const { start, end } = extensionOpening(extension);
+  const { start, end } = extensionOpening(room, extension);
   const width = end - start;
   if (width <= 1) return null;
 
@@ -501,7 +692,7 @@ function buildExtensionDoor(room: Room, extension: RoomExtension): THREE.Group |
   group.position.set(line.x, 0, line.z);
   group.rotation.y = (-rotationForWall(extension.wall) * Math.PI) / 180;
   group.add(
-    buildDoorLeaves(extension.doorStyle, width, extensionOpeningHeight(room, extension) - 2, '#e7e4dd', 'in-left'),
+    buildDoorLeaves(extension.doorStyle, width, extensionOpeningHeight(room, extension) - 2, palette.frame, 'in-left'),
   );
   return group;
 }
@@ -612,7 +803,7 @@ function wallPieces(openings: Opening[], from: number, to: number, height: numbe
  * hung items (posters, shelves, a guitar) sit against the inner face at the
  * height they are mounted.
  */
-function buildWallFitting(item: RoomItem, room: Room): THREE.Group | null {
+function buildWallFitting(item: RoomItem, room: Room, palette: ScenePalette): THREE.Group | null {
   const { wall, regionId } = wallPlacementOf(item, room);
   const normal = inwardNormal(wall);
   const def = definitionFor(item.type);
@@ -641,12 +832,12 @@ function buildWallFitting(item: RoomItem, room: Room): THREE.Group | null {
     });
     glass.castShadow = false;
     glass.position.y = sill + item.size.height / 2;
-    const frame = box(item.size.width, item.size.height, WALL_THICKNESS * 0.55, '#f4f4f2');
+    const frame = box(item.size.width, item.size.height, WALL_THICKNESS * 0.55, palette.frame);
     frame.position.y = glass.position.y;
     // A back-faced shell lines the reveal so the opening reads as a recess.
     const reveal = new THREE.Mesh(
       new THREE.BoxGeometry(item.size.width - 3, item.size.height - 3, WALL_THICKNESS),
-      material('#ffffff', { side: THREE.BackSide }),
+      material(palette.ceiling, { side: THREE.BackSide }),
     );
     reveal.position.y = glass.position.y;
     group.add(frame, reveal, glass);
@@ -657,11 +848,11 @@ function buildWallFitting(item: RoomItem, room: Room): THREE.Group | null {
     const jambDepth = WALL_THICKNESS + 0.5;
     const jambWidth = 2;
     for (const side of [-1, 1]) {
-      const jamb = box(jambWidth, item.size.height, jambDepth, '#f1f0ec');
+      const jamb = box(jambWidth, item.size.height, jambDepth, palette.frame);
       jamb.position.set(side * (item.size.width / 2 + jambWidth / 2), item.size.height / 2, 0);
       group.add(jamb);
     }
-    const header = box(item.size.width + jambWidth * 2, jambWidth, jambDepth, '#f1f0ec');
+    const header = box(item.size.width + jambWidth * 2, jambWidth, jambDepth, palette.frame);
     header.position.set(0, item.size.height + jambWidth / 2, 0);
     group.add(header);
 
@@ -797,7 +988,7 @@ function buildHungItem(item: RoomItem): THREE.Group {
 }
 
 /** `elevation` lifts items that stand on another item's top surface. */
-function buildFloorItem(item: RoomItem, elevation = 0): THREE.Group {
+function buildFloorItem(item: RoomItem, elevation: number, palette: ScenePalette): THREE.Group {
   const group = new THREE.Group();
   group.userData.itemId = item.id;
   group.position.set(item.position.x, elevation, item.position.y);
@@ -1054,10 +1245,20 @@ function buildFloorItem(item: RoomItem, elevation = 0): THREE.Group {
       add(stem);
       const shade = new THREE.Mesh(
         new THREE.CylinderGeometry(w / 2, w / 3.2, h * 0.42, 20, 1, true),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4, side: THREE.DoubleSide }),
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 0.4 * palette.lampGain,
+          side: THREE.DoubleSide,
+        }),
       );
       shade.position.y = h * 0.55 + (h * 0.42) / 2;
       add(shade);
+      if (palette.lampGain > 1) {
+        const glow = new THREE.PointLight(lighten(color, 0.35), 0.22 * palette.lampGain, 120, 2);
+        glow.position.y = h * 0.7;
+        add(glow);
+      }
       break;
     }
 
@@ -1130,11 +1331,16 @@ function buildFloorItem(item: RoomItem, elevation = 0): THREE.Group {
       add(pole);
       const shade = new THREE.Mesh(
         new THREE.CylinderGeometry(w / 2.1, w / 3, h * 0.22, 24, 1, true),
-        new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, side: THREE.DoubleSide }),
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 0.45 * palette.lampGain,
+          side: THREE.DoubleSide,
+        }),
       );
       shade.position.y = h * 0.78 + (h * 0.22) / 2;
       add(shade);
-      const glow = new THREE.PointLight(lighten(color, 0.3), 0.5, 160, 2);
+      const glow = new THREE.PointLight(lighten(color, 0.3), 0.5 * palette.lampGain, 200, 2);
       glow.position.y = h * 0.8;
       add(glow);
       break;

@@ -24,6 +24,8 @@ export type Region = Bounds & {
   id: string;
   kind: 'room' | ExtensionKind;
   name: string;
+  /** Floor-to-ceiling height of this space. */
+  height: number;
   /** The extension this region came from, if it is not the main room. */
   extension: RoomExtension | null;
 };
@@ -37,6 +39,7 @@ export function mainRegion(room: Room): Region {
     id: MAIN_REGION_ID,
     kind: 'room',
     name: room.name || 'Room',
+    height: room.heightInches,
     extension: null,
     minX: 0,
     minY: 0,
@@ -47,7 +50,13 @@ export function mainRegion(room: Room): Region {
 
 /** Where an extension sits in plan coordinates; it projects outside the room. */
 export function extensionRegion(room: Room, extension: RoomExtension): Region {
-  const base = { id: extension.id, kind: extension.kind, name: extension.name, extension };
+  const base = {
+    id: extension.id,
+    kind: extension.kind,
+    name: extension.name,
+    height: extension.heightInches ?? room.heightInches,
+    extension,
+  };
   switch (extension.wall) {
     case 'top':
       return { ...base, minX: extension.along, maxX: extension.along + extension.width, minY: -extension.depth, maxY: 0 };
@@ -127,10 +136,25 @@ export function wallSpan(room: Room, wall: Wall): number {
   return wall === 'top' || wall === 'bottom' ? room.widthInches : room.depthInches;
 }
 
+/**
+ * The stretch of the shared wall an attached space actually touches. A space
+ * wider than that wall overhangs the room's corner, so only this part of it can
+ * hold a doorway.
+ */
+export function sharedRange(room: Room, extension: RoomExtension): { start: number; end: number } {
+  const span = wallSpan(room, extension.wall);
+  return {
+    start: Math.max(0, extension.along),
+    end: Math.min(span, extension.along + extension.width),
+  };
+}
+
 /** The opening an extension makes in the shared wall, measured along that wall. */
-export function extensionOpening(extension: RoomExtension): { start: number; end: number } {
-  const width = clamp(extension.openingWidth, 0, extension.width);
-  const centre = extension.along + extension.width / 2;
+export function extensionOpening(room: Room, extension: RoomExtension): { start: number; end: number } {
+  const shared = sharedRange(room, extension);
+  const available = Math.max(0, shared.end - shared.start);
+  const width = clamp(extension.openingWidth, 0, available);
+  const centre = clamp(extension.along + extension.width / 2, shared.start + width / 2, shared.end - width / 2);
   return { start: centre - width / 2, end: centre + width / 2 };
 }
 

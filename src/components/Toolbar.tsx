@@ -5,6 +5,7 @@ import { describeEdited } from '../state/plans';
 import type { Plan } from '../state/plans';
 import { SNAP_STEPS } from '../state/settings';
 import type { EditorSettings, ViewMode } from '../state/settings';
+import type { ThemeMode } from '../styles/theme';
 
 type Props = {
   room: Room;
@@ -118,6 +119,30 @@ export function Toolbar({
           </div>
         </div>
 
+        <div className="toolbar__group" role="group" aria-label="Appearance">
+          <div className="segmented segmented--icons">
+            {(
+              [
+                { mode: 'light', glyph: '☀', label: 'Light theme', title: 'Light theme' },
+                { mode: 'dark', glyph: '☾', label: 'Dark theme', title: 'Dark theme' },
+                { mode: 'system', glyph: 'A', label: 'System theme', title: 'Follow the system theme' },
+              ] as { mode: ThemeMode; glyph: string; label: string; title: string }[]
+            ).map((entry) => (
+              <button
+                key={entry.mode}
+                type="button"
+                className={settings.theme === entry.mode ? 'is-active' : undefined}
+                onClick={() => onSettingsChange({ theme: entry.mode })}
+                title={entry.title}
+                aria-label={entry.label}
+                aria-pressed={settings.theme === entry.mode}
+              >
+                {entry.glyph}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="toolbar__status">
           {itemCount} item{itemCount === 1 ? '' : 's'}
           {collisionCount > 0 && <span className="toolbar__warn">· {collisionCount} overlapping</span>}
@@ -181,6 +206,14 @@ export function Toolbar({
               onChange={(event) => onSettingsChange({ showCollisions: event.target.checked })}
             />
             Clashes
+          </label>
+          <label className="toggle" title="Ambient occlusion and soft shadows in the 3D view">
+            <input
+              type="checkbox"
+              checked={settings.depthEffects}
+              onChange={(event) => onSettingsChange({ depthEffects: event.target.checked })}
+            />
+            Depth
           </label>
         </div>
 

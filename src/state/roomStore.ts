@@ -17,8 +17,10 @@ import {
   clampToRoom,
   footprintOf,
   fromHostLocal,
+  sharedRange,
   snapToWall,
   toHostLocal,
+  wallSpan,
 } from '../utils/geometry';
 
 const HISTORY_LIMIT = 100;
@@ -116,17 +118,27 @@ export function normalizeItem(item: RoomItem, room: Room): RoomItem {
   return { ...grounded, position: clampToRoom(footprintOf(grounded), room) };
 }
 
-/** Keeps an extension attached to its wall and within sane proportions. */
+/**
+ * Keeps an attached space touching its wall and within sane proportions. It may
+ * be wider than that wall and overhang the corner, so long as `minShared` of
+ * wall is still shared for the doorway to sit in.
+ */
 export function normalizeExtension(extension: RoomExtension, room: Room): RoomExtension {
-  const span = extension.wall === 'top' || extension.wall === 'bottom' ? room.widthInches : room.depthInches;
-  const width = clamp(extension.width, EXTENSION_LIMITS.minWidth, Math.min(EXTENSION_LIMITS.maxWidth, span));
-  return {
+  const span = wallSpan(room, extension.wall);
+  const width = clamp(extension.width, EXTENSION_LIMITS.minWidth, EXTENSION_LIMITS.maxWidth);
+  const shared = Math.min(EXTENSION_LIMITS.minShared, width, span);
+  const placed: RoomExtension = {
     ...extension,
     width,
     depth: clamp(extension.depth, EXTENSION_LIMITS.minDepth, EXTENSION_LIMITS.maxDepth),
-    along: clamp(extension.along, 0, Math.max(0, span - width)),
-    openingWidth: clamp(extension.openingWidth, 0, width),
+    along: clamp(extension.along, shared - width, span - shared),
+    heightInches:
+      extension.heightInches === null || extension.heightInches === undefined
+        ? null
+        : clamp(extension.heightInches, ROOM_LIMITS.minHeight, ROOM_LIMITS.maxHeight),
   };
+  const overlap = sharedRange(room, placed);
+  return { ...placed, openingWidth: clamp(placed.openingWidth, 0, Math.max(0, overlap.end - overlap.start)) };
 }
 
 /**
@@ -219,9 +231,14 @@ function mapItem(state: RoomState, id: string, fn: (item: RoomItem) => RoomItem,
   return withHistory(state, room, merge);
 }
 
-const EXTENSION_DEFAULTS: Record<ExtensionKind, Pick<RoomExtension, 'width' | 'depth' | 'openingWidth' | 'doorStyle'>> = {
+type ExtensionDefaults = Pick<RoomExtension, 'width' | 'depth' | 'openingWidth' | 'doorStyle'>;
+
+const EXTENSION_DEFAULTS: Record<ExtensionKind, ExtensionDefaults> = {
+  room: { width: 132, depth: 120, openingWidth: 36, doorStyle: 'hinged' },
   closet: { width: 72, depth: 30, openingWidth: 60, doorStyle: 'bifold' },
   bathroom: { width: 60, depth: 84, openingWidth: 32, doorStyle: 'hinged' },
+  kitchen: { width: 120, depth: 102, openingWidth: 48, doorStyle: 'open' },
+  hallway: { width: 42, depth: 96, openingWidth: 42, doorStyle: 'open' },
   alcove: { width: 60, depth: 30, openingWidth: 60, doorStyle: 'open' },
 };
 
@@ -231,8 +248,9 @@ function makeExtension(kind: ExtensionKind, room: Room): RoomExtension {
   const walls: RoomExtension['wall'][] = ['top', 'right', 'bottom', 'left'];
 
   for (const wall of walls) {
-    const span = wall === 'top' || wall === 'bottom' ? room.widthInches : room.depthInches;
-    const width = Math.min(defaults.width, span);
+    const span = wallSpan(room, wall);
+    // Prefer a space that fits the wall; a wider one is allowed to overhang.
+    const width = Math.max(EXTENSION_LIMITS.minWidth, Math.min(defaults.width, span));
     const taken = room.extensions
       .filter((extension) => extension.wall === wall)
       .map((extension) => ({ start: extension.along, end: extension.along + extension.width }))
@@ -250,6 +268,7 @@ function makeExtension(kind: ExtensionKind, room: Room): RoomExtension {
           ...defaults,
           width,
           openingWidth: Math.min(defaults.openingWidth, width),
+          heightInches: null,
         };
       }
       cursor = Math.max(cursor, slot.end);
@@ -266,6 +285,7 @@ function makeExtension(kind: ExtensionKind, room: Room): RoomExtension {
     ...defaults,
     width: Math.min(defaults.width, room.widthInches),
     openingWidth: Math.min(defaults.openingWidth, room.widthInches),
+    heightInches: null,
   };
 }
 

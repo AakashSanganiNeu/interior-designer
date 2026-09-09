@@ -109,12 +109,19 @@ export type RoomItem = {
 /** Which side of a rectangle something is attached to. */
 export type WallSide = 'top' | 'right' | 'bottom' | 'left';
 
-export type ExtensionKind = 'closet' | 'bathroom' | 'alcove';
+/**
+ * What an attached space is for. `room` is the generic one — a second bedroom,
+ * a study, a living room — named freely by the user.
+ */
+export type ExtensionKind = 'room' | 'closet' | 'bathroom' | 'kitchen' | 'hallway' | 'alcove';
+
+export const EXTENSION_KINDS: ExtensionKind[] = ['room', 'closet', 'bathroom', 'kitchen', 'hallway', 'alcove'];
 
 /**
- * A space attached to the outside of one of the room's walls: a walk-in closet,
- * an en-suite bathroom, or an open alcove. It has its own floor and walls, and
- * connects to the room through an opening in the shared wall.
+ * A space attached to the outside of one of the room's walls: another room, a
+ * walk-in closet, an en-suite bathroom, a kitchen, a hallway or an open alcove.
+ * It has its own floor, walls and ceiling height, and connects to the room
+ * through an opening in the shared wall.
  */
 export type RoomExtension = {
   id: string;
@@ -130,6 +137,8 @@ export type RoomExtension = {
   /** Width of the connecting opening; the full width reads as a wide-open alcove. */
   openingWidth: number;
   doorStyle: 'open' | 'hinged' | 'bifold' | 'sliding';
+  /** Its own floor-to-ceiling height, or null to follow the room's. */
+  heightInches: number | null;
 };
 
 export type Room = {
@@ -146,9 +155,15 @@ export type Room = {
 
 export const EXTENSION_LIMITS = {
   minWidth: 18,
-  maxWidth: 600,
+  maxWidth: 900,
   minDepth: 18,
-  maxDepth: 300,
+  maxDepth: 600,
+  /**
+   * How much wall an attached space must share with the room. An attached room
+   * may be wider than the wall it hangs off and overhang the corner, as long as
+   * this much is still shared — there has to be somewhere to put the doorway.
+   */
+  minShared: 24,
 } as const;
 
 export const ROOM_LIMITS = {

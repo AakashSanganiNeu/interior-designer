@@ -1,5 +1,6 @@
 import { CATALOG, newItemId } from '../models/catalog';
 import {
+  EXTENSION_KINDS,
   EXTENSION_LIMITS,
   ITEM_LIMITS,
   ROOM_LIMITS,
@@ -58,7 +59,7 @@ export function deserializeRoom(text: string): { room: Room; warnings: string[] 
 
   const rawExtensions = Array.isArray(rawRoom.extensions) ? rawRoom.extensions : [];
   for (const raw of rawExtensions) {
-    const extension = reviveExtension(raw, room);
+    const extension = reviveExtension(raw);
     if (extension) room.extensions.push(extension);
     else warnings.push('Skipped an extension that could not be read.');
   }
@@ -107,14 +108,13 @@ function reviveItem(raw: unknown, seenIds: Set<string>): RoomItem | null {
   };
 }
 
-function reviveExtension(raw: unknown, room: Room): RoomExtension | null {
+function reviveExtension(raw: unknown): RoomExtension | null {
   if (!isRecord(raw)) return null;
   const wall = typeof raw.wall === 'string' ? raw.wall : 'top';
   if (!['top', 'right', 'bottom', 'left'].includes(wall)) return null;
-  const kind = typeof raw.kind === 'string' && ['closet', 'bathroom', 'alcove'].includes(raw.kind)
+  const kind = typeof raw.kind === 'string' && (EXTENSION_KINDS as string[]).includes(raw.kind)
     ? (raw.kind as RoomExtension['kind'])
     : 'closet';
-  const span = wall === 'top' || wall === 'bottom' ? room.widthInches : room.depthInches;
   const width = numberIn(raw.width, 60, EXTENSION_LIMITS.minWidth, EXTENSION_LIMITS.maxWidth);
   const style = typeof raw.doorStyle === 'string' && ['open', 'hinged', 'bifold', 'sliding'].includes(raw.doorStyle)
     ? (raw.doorStyle as RoomExtension['doorStyle'])
@@ -126,14 +126,28 @@ function reviveExtension(raw: unknown, room: Room): RoomExtension | null {
     wall: wall as RoomExtension['wall'],
     width,
     depth: numberIn(raw.depth, 30, EXTENSION_LIMITS.minDepth, EXTENSION_LIMITS.maxDepth),
-    along: numberIn(raw.along, 0, 0, Math.max(0, span - width)),
+    // The store re-seats every space on load, so a loose range is safe here.
+    along: numberIn(raw.along, 0, -EXTENSION_LIMITS.maxWidth, ROOM_LIMITS.maxSide),
     openingWidth: numberIn(raw.openingWidth, width, 0, width),
     doorStyle: style,
+    heightInches:
+      raw.heightInches === null || raw.heightInches === undefined
+        ? null
+        : numberIn(raw.heightInches, ROOM_LIMITS.minHeight, ROOM_LIMITS.minHeight, ROOM_LIMITS.maxHeight),
   };
 }
 
+const EXTENSION_NAMES: Record<RoomExtension['kind'], string> = {
+  room: 'New room',
+  closet: 'Closet',
+  bathroom: 'Bathroom',
+  kitchen: 'Kitchen',
+  hallway: 'Hallway',
+  alcove: 'Alcove',
+};
+
 export function defaultExtensionName(kind: RoomExtension['kind']): string {
-  return kind === 'closet' ? 'Closet' : kind === 'bathroom' ? 'Bathroom' : 'Alcove';
+  return EXTENSION_NAMES[kind] ?? 'Space';
 }
 
 /**

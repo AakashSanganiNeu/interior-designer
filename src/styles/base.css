@@ -6,9 +6,17 @@
   --line-strong: #ccd0dc;
   --panel: #ffffff;
   --bg: #eef0f5;
+  --surface: #ffffff;
+  --surface-soft: #f5f6fa;
+  --surface-raised: #fdfdff;
+  --paper: #eceef4;
+  --paper-glow: #f7f8fb;
+  --overlay: rgb(255 255 255 / 92%);
+  --scrollbar: #c9cdd9;
   --accent: #2f6df6;
   --accent-soft: #e7eefe;
   --danger: #cf4a4a;
+  --danger-soft: #fdeeee;
   --warn: #b26a12;
   --radius: 10px;
   --shadow-sm: 0 1px 2px rgb(20 26 40 / 8%);
@@ -16,6 +24,34 @@
   --font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
 
   color-scheme: light;
+}
+
+/* Dark mode is a real repaint, not an inversion: the plan sheet and the 3D
+   scene switch to their own palettes in src/styles/theme.ts. */
+:root[data-theme='dark'] {
+  --ink: #e8ebf2;
+  --ink-soft: #c2c9d7;
+  --muted: #8b93a7;
+  --line: #2b303a;
+  --line-strong: #3b4150;
+  --panel: #1b1f27;
+  --bg: #12151a;
+  --surface: #232833;
+  --surface-soft: #1f242e;
+  --surface-raised: #212630;
+  --paper: #171a20;
+  --paper-glow: #1c2028;
+  --overlay: rgb(27 31 39 / 92%);
+  --scrollbar: #3a4150;
+  --accent: #6b9bff;
+  --accent-soft: #1f2b45;
+  --danger: #ff7a7a;
+  --danger-soft: #3a2226;
+  --warn: #e0a860;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / 50%);
+
+  color-scheme: dark;
 }
 
 * {
@@ -66,7 +102,7 @@ kbd {
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
   border-radius: 5px;
-  background: #fafbfd;
+  background: var(--surface-soft);
   font-family: inherit;
   font-size: 11px;
 }
@@ -77,7 +113,7 @@ kbd {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c9cdd9;
+  background: var(--scrollbar);
   border: 3px solid transparent;
   border-radius: 8px;
   background-clip: content-box;

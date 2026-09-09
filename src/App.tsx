@@ -20,8 +20,10 @@ import {
   withActiveRoom,
 } from './state/plans';
 import type { PlanLibrary } from './state/plans';
-import { DEFAULT_SETTINGS } from './state/settings';
+import { loadSettings, saveSettings } from './state/settings';
 import type { EditorSettings, ViewMode } from './state/settings';
+import { planPalette, resolveTheme } from './styles/theme';
+import type { ThemeName } from './styles/theme';
 import { useRoomStore } from './state/roomStore';
 import { collidingItemIds } from './utils/geometry';
 import { deserializeRoom, downloadRoom } from './utils/serialization';
@@ -39,11 +41,21 @@ export default function App() {
     activePlan(initialLibrary).room,
   );
   const { room, selectedId } = state;
-  const [settings, setSettings] = useState<EditorSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<EditorSettings>(loadSettings);
   const [viewMode, setViewMode] = useState<ViewMode>('split');
   const [paintColor, setPaintColor] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const noticeTimer = useRef<number | null>(null);
+
+  const theme = useResolvedTheme(settings.theme);
+  const palette = useMemo(() => planPalette(theme), [theme]);
+
+  // Preferences are remembered per browser, separately from the plans.
+  useEffect(() => saveSettings(settings), [settings]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const showNotice = useCallback((tone: 'info' | 'error', text: string) => {
     setNotice({ tone, text });
@@ -247,6 +259,7 @@ export default function App() {
               selectedId={selectedId}
               selectedExtensionId={state.selectedExtensionId}
               settings={settings}
+              palette={palette}
               onSelect={actions.select}
               onSelectExtension={actions.selectExtension}
               onCheckpoint={actions.checkpoint}
@@ -259,7 +272,13 @@ export default function App() {
           )}
           {show3d && (
             <Suspense fallback={<div className="viewer3d viewer3d--loading">Preparing the 3D view…</div>}>
-              <RoomViewer3D room={room} selectedId={selectedId} onSelect={actions.select} />
+              <RoomViewer3D
+                room={room}
+                selectedId={selectedId}
+                onSelect={actions.select}
+                theme={theme}
+                depthEffects={settings.depthEffects}
+              />
             </Suspense>
           )}
         </div>
@@ -290,4 +309,20 @@ export default function App() {
       {notice && <div className={`notice notice--${notice.tone}`}>{notice.text}</div>}
     </div>
   );
+}
+
+/** Resolves the theme preference, following the OS while set to `system`. */
+function useResolvedTheme(mode: EditorSettings['theme']): ThemeName {
+  const [resolved, setResolved] = useState<ThemeName>(() => resolveTheme(mode));
+
+  useEffect(() => {
+    setResolved(resolveTheme(mode));
+    if (mode !== 'system') return;
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => setResolved(resolveTheme('system'));
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, [mode]);
+
+  return resolved;
 }

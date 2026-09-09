@@ -1,12 +1,14 @@
 import { definitionFor } from '../models/catalog';
 import type { RoomItem } from '../models/room';
 import { darken, lighten } from '../utils/color';
+import { PLAN_PALETTES } from '../styles/theme';
+import type { PlanPalette } from '../styles/theme';
 
 /**
  * Draws one item in plan view, in inches, centred on the origin. The caller
  * supplies the translate/rotate transform, so `-y` is always the item's back.
  */
-export function ItemGlyph({ item }: { item: RoomItem }) {
+export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomItem; palette?: PlanPalette }) {
   const def = definitionFor(item.type);
   const w = item.size.width;
   const d = item.size.depth;
@@ -350,7 +352,10 @@ export function ItemGlyph({ item }: { item: RoomItem }) {
       const hingeLeft = swing.endsWith('left');
       const inward = swing.startsWith('in');
       const s = inward ? 1 : -1;
-      const gap = <rect x={-w / 2} y={-d / 2} width={w} height={d} fill="#f7f8fc" stroke={edge} strokeWidth={0.4} />;
+      // The doorway itself reads as a gap in the wall, so it takes the floor colour.
+      const gap = (
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={palette.floor.room} stroke={edge} strokeWidth={0.4} />
+      );
 
       if (style === 'sliding') {
         return (
