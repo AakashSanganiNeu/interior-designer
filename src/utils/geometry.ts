@@ -1,8 +1,8 @@
-import { clamp, normalizeRotation } from '../models/room';
-import type { ExtensionKind, Room, RoomExtension, RoomItem, Vec2, WallSide } from '../models/room';
+import { clamp, normalizeRotation } from '../models/layout';
+import type { Layout, RoomItem, Space, SpaceKind, Vec2, WallSide } from '../models/layout';
 import { definitionFor, surfaceHeightFor } from '../models/catalog';
 
-/** Nominal wall thickness in inches. Walls are drawn outside the stated room dimensions. */
+/** Nominal wall thickness in inches. Rooms sit this far apart to share a wall. */
 export const WALL_THICKNESS = 5;
 
 export type Footprint = {
@@ -16,77 +16,16 @@ export type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
 
 export type Wall = WallSide;
 
-/**
- * A rectangular piece of floor: the room itself, or one of its extensions.
- * Items live in whichever region contains them, and are clamped to it.
- */
-export type Region = Bounds & {
-  id: string;
-  kind: 'room' | ExtensionKind;
-  name: string;
-  /** Floor-to-ceiling height of this space. */
-  height: number;
-  /** The extension this region came from, if it is not the main room. */
-  extension: RoomExtension | null;
-};
-
-export const MAIN_REGION_ID = 'room';
-
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
-export function mainRegion(room: Room): Region {
-  return {
-    id: MAIN_REGION_ID,
-    kind: 'room',
-    name: room.name || 'Room',
-    height: room.heightInches,
-    extension: null,
-    minX: 0,
-    minY: 0,
-    maxX: room.widthInches,
-    maxY: room.depthInches,
-  };
+// ---------------------------------------------------------------- rooms
+
+export function spaceBounds(space: Space): Bounds {
+  return { minX: space.x, minY: space.y, maxX: space.x + space.width, maxY: space.y + space.depth };
 }
 
-/** Where an extension sits in plan coordinates; it projects outside the room. */
-export function extensionRegion(room: Room, extension: RoomExtension): Region {
-  const base = {
-    id: extension.id,
-    kind: extension.kind,
-    name: extension.name,
-    height: extension.heightInches ?? room.heightInches,
-    extension,
-  };
-  switch (extension.wall) {
-    case 'top':
-      return { ...base, minX: extension.along, maxX: extension.along + extension.width, minY: -extension.depth, maxY: 0 };
-    case 'bottom':
-      return {
-        ...base,
-        minX: extension.along,
-        maxX: extension.along + extension.width,
-        minY: room.depthInches,
-        maxY: room.depthInches + extension.depth,
-      };
-    case 'left':
-      return { ...base, minX: -extension.depth, maxX: 0, minY: extension.along, maxY: extension.along + extension.width };
-    case 'right':
-      return {
-        ...base,
-        minX: room.widthInches,
-        maxX: room.widthInches + extension.depth,
-        minY: extension.along,
-        maxY: extension.along + extension.width,
-      };
-  }
-}
-
-export function regionsOf(room: Room): Region[] {
-  return [mainRegion(room), ...room.extensions.map((extension) => extensionRegion(room, extension))];
-}
-
-export function regionById(room: Room, id: string): Region {
-  return regionsOf(room).find((region) => region.id === id) ?? mainRegion(room);
+export function spaceCentre(space: Space): Vec2 {
+  return { x: space.x + space.width / 2, y: space.y + space.depth / 2 };
 }
 
 function boundsContain(bounds: Bounds, point: Vec2, slack = 0): boolean {
@@ -98,65 +37,339 @@ function boundsContain(bounds: Bounds, point: Vec2, slack = 0): boolean {
   );
 }
 
-/** The region a point falls in; extensions win over the room on a shared edge. */
-export function regionAt(room: Room, point: Vec2): Region {
-  const regions = regionsOf(room);
-  for (let i = regions.length - 1; i >= 1; i -= 1) {
-    if (boundsContain(regions[i], point)) return regions[i];
+/** The topmost room a point is inside, if any. Later rooms win. */
+export function spaceContaining(layout: Layout, point: Vec2, slack = 0): Space | null {
+  for (let i = layout.spaces.length - 1; i >= 0; i -= 1) {
+    if (boundsContain(spaceBounds(layout.spaces[i]), point, slack)) return layout.spaces[i];
   }
-  if (boundsContain(regions[0], point)) return regions[0];
-  // Outside everything: fall back to the nearest region by centre distance.
-  let best = regions[0];
+  return null;
+}
+
+/** The room a point belongs to: the one it is inside, else the nearest one. */
+export function spaceAt(layout: Layout, point: Vec2): Space | null {
+  const inside = spaceContaining(layout, point);
+  if (inside) return inside;
+  let best: Space | null = null;
   let bestDistance = Infinity;
-  for (const region of regions) {
-    const cx = (region.minX + region.maxX) / 2;
-    const cy = (region.minY + region.maxY) / 2;
-    const distance = Math.hypot(point.x - cx, point.y - cy);
+  for (const space of layout.spaces) {
+    const centre = spaceCentre(space);
+    const distance = Math.hypot(point.x - centre.x, point.y - centre.y);
     if (distance < bestDistance) {
       bestDistance = distance;
-      best = region;
+      best = space;
     }
   }
   return best;
 }
 
-/** The whole plan's extent, including extensions, used for framing and drawing. */
-export function planBounds(room: Room): Bounds {
-  const regions = regionsOf(room);
+export function spaceById(layout: Layout, id: string): Space | null {
+  return layout.spaces.find((space) => space.id === id) ?? null;
+}
+
+/** The whole plan's extent, walls included, used for framing and drawing. */
+export function planBounds(layout: Layout): Bounds {
+  if (layout.spaces.length === 0) return { minX: 0, minY: 0, maxX: 120, maxY: 120 };
+  const t = WALL_THICKNESS;
   return {
-    minX: Math.min(...regions.map((region) => region.minX)),
-    minY: Math.min(...regions.map((region) => region.minY)),
-    maxX: Math.max(...regions.map((region) => region.maxX)),
-    maxY: Math.max(...regions.map((region) => region.maxY)),
+    minX: Math.min(...layout.spaces.map((space) => space.x - t)),
+    minY: Math.min(...layout.spaces.map((space) => space.y - t)),
+    maxX: Math.max(...layout.spaces.map((space) => space.x + space.width + t)),
+    maxY: Math.max(...layout.spaces.map((space) => space.y + space.depth + t)),
   };
 }
 
-/** Length of the wall an extension is attached to. */
-export function wallSpan(room: Room, wall: Wall): number {
-  return wall === 'top' || wall === 'bottom' ? room.widthInches : room.depthInches;
+/** Rooms that overlap another room, which is always a mistake worth flagging. */
+export function overlappingSpaceIds(layout: Layout): Set<string> {
+  const hits = new Set<string>();
+  const epsilon = 0.5;
+  for (let i = 0; i < layout.spaces.length; i += 1) {
+    for (let j = i + 1; j < layout.spaces.length; j += 1) {
+      const a = spaceBounds(layout.spaces[i]);
+      const b = spaceBounds(layout.spaces[j]);
+      const overlaps =
+        a.minX < b.maxX - epsilon &&
+        b.minX < a.maxX - epsilon &&
+        a.minY < b.maxY - epsilon &&
+        b.minY < a.maxY - epsilon;
+      if (overlaps) {
+        hits.add(layout.spaces[i].id);
+        hits.add(layout.spaces[j].id);
+      }
+    }
+  }
+  return hits;
+}
+
+// ---------------------------------------------------------------- walls
+
+/**
+ * One stretch of wall. `axis` is the direction it runs: `h` walls run along x at
+ * a fixed y, `v` walls run along y at a fixed x. `line` is that fixed coordinate
+ * — the wall's centre line — and `from`/`to` bound it along its length.
+ *
+ * Walls are built per room and then merged, so two rooms a wall's thickness
+ * apart end up sharing one wall rather than standing back to back.
+ */
+export type WallBand = {
+  key: string;
+  axis: 'h' | 'v';
+  line: number;
+  from: number;
+  to: number;
+  height: number;
+  /** Rooms this wall encloses: one for an outside wall, two for a shared one. */
+  spaceIds: string[];
+};
+
+const bandKey = (axis: 'h' | 'v', line: number) => `${axis}:${Math.round(line * 100) / 100}`;
+
+/** The four walls of one room, each extended to cover its corners. */
+function bandsOfSpace(space: Space): WallBand[] {
+  const t = WALL_THICKNESS;
+  const from = { h: space.x - t / 2, v: space.y - t / 2 };
+  const to = { h: space.x + space.width + t / 2, v: space.y + space.depth + t / 2 };
+  const make = (axis: 'h' | 'v', line: number): WallBand => ({
+    key: bandKey(axis, line),
+    axis,
+    line,
+    from: from[axis],
+    to: to[axis],
+    height: space.height,
+    spaceIds: [space.id],
+  });
+  return [
+    make('h', space.y - t / 2),
+    make('h', space.y + space.depth + t / 2),
+    make('v', space.x - t / 2),
+    make('v', space.x + space.width + t / 2),
+  ];
+}
+
+/** Every wall in the plan, with collinear overlapping stretches merged. */
+export function wallBands(layout: Layout): WallBand[] {
+  const groups = new Map<string, WallBand[]>();
+  for (const space of layout.spaces) {
+    for (const band of bandsOfSpace(space)) {
+      const group = groups.get(band.key);
+      if (group) group.push(band);
+      else groups.set(band.key, [band]);
+    }
+  }
+
+  const merged: WallBand[] = [];
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.from - b.from);
+    let current = { ...group[0], spaceIds: [...group[0].spaceIds] };
+    for (const band of group.slice(1)) {
+      if (band.from <= current.to + 0.01) {
+        current.to = Math.max(current.to, band.to);
+        current.height = Math.max(current.height, band.height);
+        for (const id of band.spaceIds) if (!current.spaceIds.includes(id)) current.spaceIds.push(id);
+      } else {
+        merged.push(current);
+        current = { ...band, spaceIds: [...band.spaceIds] };
+      }
+    }
+    merged.push(current);
+  }
+  return merged;
+}
+
+/** Distance from a point to a wall, and where along that wall it lands. */
+function bandDistance(band: WallBand, point: Vec2): { distance: number; along: number } {
+  const across = band.axis === 'h' ? point.y - band.line : point.x - band.line;
+  const rawAlong = band.axis === 'h' ? point.x : point.y;
+  const along = clamp(rawAlong, band.from, band.to);
+  const overshoot = rawAlong - along;
+  return { distance: Math.hypot(across, overshoot), along };
+}
+
+export function nearestBand(layout: Layout, point: Vec2): WallBand | null {
+  let best: WallBand | null = null;
+  let bestDistance = Infinity;
+  for (const band of wallBands(layout)) {
+    const { distance } = bandDistance(band, point);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = band;
+    }
+  }
+  return best;
+}
+
+/** The wall a fitting is mounted on: the one its centre sits on. */
+export function bandOfItem(layout: Layout, item: RoomItem): WallBand | null {
+  return nearestBand(layout, item.position);
 }
 
 /**
- * The stretch of the shared wall an attached space actually touches. A space
- * wider than that wall overhangs the room's corner, so only this part of it can
- * hold a doorway.
+ * Which way a fitting on this wall should face. `rotation` 0 means the item's
+ * front points at +y, so it belongs on a wall along the top of a room; the four
+ * quarter turns cover the four sides.
  */
-export function sharedRange(room: Room, extension: RoomExtension): { start: number; end: number } {
-  const span = wallSpan(room, extension.wall);
+export function rotationForWall(wall: Wall): number {
+  switch (wall) {
+    case 'top':
+      return 0;
+    case 'right':
+      return 90;
+    case 'bottom':
+      return 180;
+    case 'left':
+      return 270;
+  }
+}
+
+export function inwardNormal(wall: Wall): Vec2 {
+  switch (wall) {
+    case 'top':
+      return { x: 0, y: 1 };
+    case 'bottom':
+      return { x: 0, y: -1 };
+    case 'left':
+      return { x: 1, y: 0 };
+    case 'right':
+      return { x: -1, y: 0 };
+  }
+}
+
+/** The wall side an item's rotation corresponds to. */
+export function wallForRotation(rotation: number): Wall {
+  const r = normalizeRotation(rotation);
+  if (r >= 45 && r < 135) return 'right';
+  if (r >= 135 && r < 225) return 'bottom';
+  if (r >= 225 && r < 315) return 'left';
+  return 'top';
+}
+
+export type WallPlacement = { position: Vec2; rotation: number; band: WallBand; wall: Wall };
+
+/**
+ * Puts a wall fitting on the wall nearest the pointer, anywhere in the plan —
+ * an outside wall or one shared between two rooms. It is centred on that wall's
+ * line, kept within its length, and turned to face the room the pointer is in.
+ */
+export function snapToWall(position: Vec2, item: RoomItem, layout: Layout): WallPlacement | null {
+  const band = nearestBand(layout, position);
+  if (!band) return null;
+
+  const half = item.size.width / 2;
+  const room = band.to - band.from <= item.size.width;
+  const along = room
+    ? (band.from + band.to) / 2
+    : clamp(band.axis === 'h' ? position.x : position.y, band.from + half, band.to - half);
+
+  // Face whichever room the pointer came from; ties fall to the first room.
+  const inside = spaceContaining(layout, position, WALL_THICKNESS) ?? spaceById(layout, band.spaceIds[0]);
+  const centre = inside ? spaceCentre(inside) : { x: band.line, y: band.line };
+  const wall: Wall =
+    band.axis === 'h' ? (centre.y > band.line ? 'top' : 'bottom') : centre.x > band.line ? 'left' : 'right';
+
   return {
-    start: Math.max(0, extension.along),
-    end: Math.min(span, extension.along + extension.width),
+    position: band.axis === 'h' ? { x: along, y: band.line } : { x: band.line, y: along },
+    rotation: rotationForWall(wall),
+    band,
+    wall,
   };
 }
 
-/** The opening an extension makes in the shared wall, measured along that wall. */
-export function extensionOpening(room: Room, extension: RoomExtension): { start: number; end: number } {
-  const shared = sharedRange(room, extension);
-  const available = Math.max(0, shared.end - shared.start);
-  const width = clamp(extension.openingWidth, 0, available);
-  const centre = clamp(extension.along + extension.width / 2, shared.start + width / 2, shared.end - width / 2);
-  return { start: centre - width / 2, end: centre + width / 2 };
+/**
+ * The rooms a stretch of wall separates, split by which side of it they are on:
+ * `positive` rooms lie beyond the line (larger x or y), `negative` before it.
+ * A stretch with rooms on both sides is an interior wall; one with rooms on a
+ * single side is an outside wall.
+ */
+export function adjacentSpaces(
+  layout: Layout,
+  axis: 'h' | 'v',
+  line: number,
+  from: number,
+  to: number,
+): { negative: string[]; positive: string[] } {
+  const t = WALL_THICKNESS;
+  const negative: string[] = [];
+  const positive: string[] = [];
+
+  for (const space of layout.spaces) {
+    const bounds = spaceBounds(space);
+    const spanFrom = axis === 'h' ? bounds.minX - t / 2 : bounds.minY - t / 2;
+    const spanTo = axis === 'h' ? bounds.maxX + t / 2 : bounds.maxY + t / 2;
+    if (Math.min(spanTo, to) - Math.max(spanFrom, from) <= 0.5) continue;
+
+    const near = axis === 'h' ? bounds.minY - t / 2 : bounds.minX - t / 2;
+    const far = axis === 'h' ? bounds.maxY + t / 2 : bounds.maxX + t / 2;
+    if (Math.abs(near - line) < 0.6) positive.push(space.id);
+    else if (Math.abs(far - line) < 0.6) negative.push(space.id);
+  }
+  return { negative, positive };
 }
+
+/**
+ * Whether a wall stands between the camera and every room it serves, in which
+ * case hiding it lets the view into those rooms. An interior wall — rooms on
+ * both sides — never blocks, since one of them is always being looked into.
+ */
+export function wallBlocksView(
+  cameraAcross: number,
+  line: number,
+  negative: number,
+  positive: number,
+): boolean {
+  if (negative > 0 && positive > 0) return false;
+  if (negative > 0) return cameraAcross > line;
+  if (positive > 0) return cameraAcross < line;
+  return false;
+}
+
+/**
+ * The longest stretch of wall a room shares with any other room, which is where
+ * a door between the two belongs. Rooms only count when they sit on opposite
+ * sides of the wall and actually run alongside each other.
+ */
+export function sharedWallWith(
+  layout: Layout,
+  space: Space,
+): { band: WallBand; from: number; to: number; other: Space } | null {
+  const own = spaceBounds(space);
+  const ownCentre = spaceCentre(space);
+  let best: { band: WallBand; from: number; to: number; other: Space } | null = null;
+
+  for (const band of wallBands(layout)) {
+    if (!band.spaceIds.includes(space.id)) continue;
+    for (const id of band.spaceIds) {
+      if (id === space.id) continue;
+      const other = layout.spaces.find((candidate) => candidate.id === id);
+      if (!other) continue;
+      const otherBounds = spaceBounds(other);
+      const otherCentre = spaceCentre(other);
+      const ownSide = Math.sign((band.axis === 'h' ? ownCentre.y : ownCentre.x) - band.line);
+      const otherSide = Math.sign((band.axis === 'h' ? otherCentre.y : otherCentre.x) - band.line);
+      if (ownSide === otherSide) continue;
+
+      const from = band.axis === 'h' ? Math.max(own.minX, otherBounds.minX) : Math.max(own.minY, otherBounds.minY);
+      const to = band.axis === 'h' ? Math.min(own.maxX, otherBounds.maxX) : Math.min(own.maxY, otherBounds.maxY);
+      if (to - from <= 0) continue;
+      if (!best || to - from > best.to - best.from) best = { band, from, to, other };
+    }
+  }
+  return best;
+}
+
+/** Openings a fitting makes in a wall, measured along that wall. */
+export function itemSpanOnBand(item: RoomItem, band: WallBand): { start: number; end: number } {
+  const along = band.axis === 'h' ? item.position.x : item.position.y;
+  return { start: along - item.size.width / 2, end: along + item.size.width / 2 };
+}
+
+/** True when a fitting belongs to this wall: on its line and within its length. */
+export function itemOnBand(item: RoomItem, band: WallBand): boolean {
+  const across = band.axis === 'h' ? item.position.y : item.position.x;
+  if (Math.abs(across - band.line) > WALL_THICKNESS / 2 + 0.5) return false;
+  const { start, end } = itemSpanOnBand(item, band);
+  return end > band.from - 0.5 && start < band.to + 0.5;
+}
+
+// ---------------------------------------------------------------- footprints
 
 export function footprintOf(item: RoomItem): Footprint {
   return {
@@ -207,26 +420,27 @@ export function rotatedHalfExtents(fp: Footprint): { hx: number; hy: number } {
 }
 
 /**
- * Keeps a floor item's rotated footprint inside one region. Items larger than
- * the region on an axis are centred on it rather than jammed against a wall.
+ * Keeps a floor item's rotated footprint inside one room. Items larger than the
+ * room on an axis are centred on it rather than jammed against a wall.
  */
-export function clampToRegion(fp: Footprint, region: Bounds): Vec2 {
+export function clampToBounds(fp: Footprint, bounds: Bounds): Vec2 {
   const { hx, hy } = rotatedHalfExtents(fp);
-  const width = region.maxX - region.minX;
-  const depth = region.maxY - region.minY;
+  const width = bounds.maxX - bounds.minX;
+  const depth = bounds.maxY - bounds.minY;
   const x =
-    2 * hx >= width ? (region.minX + region.maxX) / 2 : clamp(fp.position.x, region.minX + hx, region.maxX - hx);
+    2 * hx >= width ? (bounds.minX + bounds.maxX) / 2 : clamp(fp.position.x, bounds.minX + hx, bounds.maxX - hx);
   const y =
-    2 * hy >= depth ? (region.minY + region.maxY) / 2 : clamp(fp.position.y, region.minY + hy, region.maxY - hy);
+    2 * hy >= depth ? (bounds.minY + bounds.maxY) / 2 : clamp(fp.position.y, bounds.minY + hy, bounds.maxY - hy);
   return { x, y };
 }
 
-/** Clamps into whichever region the item is currently over. */
-export function clampToRoom(fp: Footprint, room: Room): Vec2 {
-  return clampToRegion(fp, regionAt(room, fp.position));
+/** Clamps into whichever room the item is currently over. */
+export function clampToSpaces(fp: Footprint, layout: Layout): Vec2 {
+  const space = spaceAt(layout, fp.position);
+  return space ? clampToBounds(fp, spaceBounds(space)) : fp.position;
 }
 
-/** Separating-axis test between two rotated rectangles. Touching edges do not count. */
+/** Separating-axis test between two rotated rectangles. Touching does not count. */
 export function footprintsOverlap(a: Footprint, b: Footprint): boolean {
   const polyA = corners(a);
   const polyB = corners(b);
@@ -268,10 +482,10 @@ function project(poly: Vec2[], axis: Vec2): { min: number; max: number } {
  * compared against others standing on the same thing, so a lamp on a dresser
  * clashes with a vase on that dresser but not with the dresser itself.
  */
-export function collidingItemIds(room: Room): Set<string> {
+export function collidingItemIds(layout: Layout): Set<string> {
   const hits = new Set<string>();
   const groups = new Map<string, RoomItem[]>();
-  for (const item of room.items) {
+  for (const item of layout.items) {
     if (definitionFor(item.type).mount === 'wall') continue;
     if (!item.support && !occupiesFloor(item)) continue;
     const key = item.support?.hostId ?? '#floor';
@@ -292,11 +506,13 @@ export function collidingItemIds(room: Room): Set<string> {
   return hits;
 }
 
-/** Rugs, wall fittings and other pass-over items are excluded from collision checks. */
+/** Rugs and wall fittings are excluded from collision checks. */
 function occupiesFloor(item: RoomItem): boolean {
   if (definitionFor(item.type).mount === 'wall') return false;
   return item.type !== 'rug';
 }
+
+// ---------------------------------------------------------------- stacking
 
 /** Rotates a point about the origin by clockwise degrees. */
 export function rotatePoint(point: Vec2, degrees: number): Vec2 {
@@ -340,9 +556,9 @@ export function canHost(item: RoomItem): boolean {
  * The topmost surface under a point, used to decide what a dragged item lands
  * on. Later items win, matching the plan's paint order.
  */
-export function findSurfaceAt(room: Room, point: Vec2, excludeId?: string): RoomItem | null {
+export function findSurfaceAt(layout: Layout, point: Vec2, excludeId?: string): RoomItem | null {
   let found: RoomItem | null = null;
-  for (const item of room.items) {
+  for (const item of layout.items) {
     if (item.id === excludeId || !canHost(item)) continue;
     if (containsPoint(footprintOf(item), point)) found = item;
   }
@@ -355,137 +571,73 @@ export function containsPoint(fp: Footprint, point: Vec2): boolean {
 }
 
 /** Height of the surface an item stands on: its host's top, or the floor. */
-export function elevationOf(item: RoomItem, room: Room): number {
+export function elevationOf(item: RoomItem, layout: Layout): number {
   if (!item.support) return 0;
-  const host = room.items.find((candidate) => candidate.id === item.support?.hostId);
+  const host = layout.items.find((candidate) => candidate.id === item.support?.hostId);
   return host ? surfaceHeightFor(host) : 0;
 }
+
+// ---------------------------------------------------------------- snapping
 
 export function snapToStep(value: number, step: number): number {
   if (step <= 0) return value;
   return Math.round(value / step) * step;
 }
 
-/** Nudges a floor item flush against any wall of its region it is already close to. */
-export function snapFloorToWalls(fp: Footprint, room: Room, threshold: number): Vec2 {
-  const region = regionAt(room, fp.position);
+/** Nudges a floor item flush against a wall of its room when it is already close. */
+export function snapFloorToWalls(fp: Footprint, layout: Layout, threshold: number): Vec2 {
+  const space = spaceAt(layout, fp.position);
+  if (!space) return fp.position;
+  const bounds = spaceBounds(space);
   const { hx, hy } = rotatedHalfExtents(fp);
   let { x, y } = fp.position;
-  if (Math.abs(x - (region.minX + hx)) <= threshold) x = region.minX + hx;
-  if (Math.abs(region.maxX - hx - x) <= threshold) x = region.maxX - hx;
-  if (Math.abs(y - (region.minY + hy)) <= threshold) y = region.minY + hy;
-  if (Math.abs(region.maxY - hy - y) <= threshold) y = region.maxY - hy;
+  if (Math.abs(x - (bounds.minX + hx)) <= threshold) x = bounds.minX + hx;
+  if (Math.abs(bounds.maxX - hx - x) <= threshold) x = bounds.maxX - hx;
+  if (Math.abs(y - (bounds.minY + hy)) <= threshold) y = bounds.minY + hy;
+  if (Math.abs(bounds.maxY - hy - y) <= threshold) y = bounds.maxY - hy;
   return { x, y };
 }
 
-/** Nearest side of a region to a point. */
-export function nearestWallOf(region: Bounds, position: Vec2): Wall {
-  const distances: { wall: Wall; d: number }[] = [
-    { wall: 'top', d: Math.abs(position.y - region.minY) },
-    { wall: 'bottom', d: Math.abs(region.maxY - position.y) },
-    { wall: 'left', d: Math.abs(position.x - region.minX) },
-    { wall: 'right', d: Math.abs(region.maxX - position.x) },
-  ];
-  distances.sort((a, b) => a.d - b.d);
-  return distances[0].wall;
-}
-
-export function nearestWall(position: Vec2, room: Room): Wall {
-  return nearestWallOf(mainRegion(room), position);
-}
-
-export function rotationForWall(wall: Wall): number {
-  switch (wall) {
-    case 'top':
-      return 0;
-    case 'right':
-      return 90;
-    case 'bottom':
-      return 180;
-    case 'left':
-      return 270;
-  }
-}
-
-export type WallPlacement = { position: Vec2; rotation: number; wall: Wall; regionId: string };
-
 /**
- * Where a wall-mounted item is fixed: the region it belongs to and which of that
- * region's sides. Position is authoritative, since wall items are always snapped
- * onto a wall line; rotation only breaks ties between two coincident walls.
+ * Snaps a room being dragged to the rooms around it: edges line up, and a room
+ * brought alongside another stops a wall's thickness away so the two share that
+ * wall. Each axis is snapped to whichever candidate is closest.
  */
-export function wallPlacementOf(item: RoomItem, room: Room): { wall: Wall; regionId: string } {
-  const region = regionAt(room, item.position);
-  const byPosition = nearestWallOf(region, item.position);
-  const byRotation = normalizeRotation(item.rotation);
-  const wall =
-    Math.abs(byRotation - rotationForWall(byPosition)) < 45 ? byPosition : wallForRotation(byRotation);
-  return { wall, regionId: region.id };
-}
+export function snapSpacePosition(
+  layout: Layout,
+  moving: Space,
+  position: Vec2,
+  threshold: number,
+): Vec2 {
+  const t = WALL_THICKNESS;
+  const candidatesX: number[] = [];
+  const candidatesY: number[] = [];
 
-/** Kept for callers that only care about the main room's walls. */
-export function wallOfItem(item: RoomItem, room: Room): Wall {
-  return wallPlacementOf(item, room).wall;
-}
-
-function wallForRotation(rotation: number): Wall {
-  if (rotation >= 45 && rotation < 135) return 'right';
-  if (rotation >= 135 && rotation < 225) return 'bottom';
-  if (rotation >= 225 && rotation < 315) return 'left';
-  return 'top';
-}
-
-/**
- * Places a wall item on the nearest wall of whichever region the pointer is in:
- * centred on that wall's line, rotated to match, and kept within its span. This
- * is what lets a poster hang inside a bathroom extension as well as the room.
- */
-export function snapToWall(position: Vec2, item: RoomItem, room: Room): WallPlacement {
-  const region = regionAt(room, position);
-  const wall = nearestWallOf(region, position);
-  const half = item.size.width / 2;
-  if (wall === 'top' || wall === 'bottom') {
-    const span = region.maxX - region.minX;
-    return {
-      position: {
-        x:
-          span <= item.size.width
-            ? (region.minX + region.maxX) / 2
-            : clamp(position.x, region.minX + half, region.maxX - half),
-        y: wall === 'top' ? region.minY : region.maxY,
-      },
-      rotation: rotationForWall(wall),
-      wall,
-      regionId: region.id,
-    };
+  for (const other of layout.spaces) {
+    if (other.id === moving.id) continue;
+    const o = spaceBounds(other);
+    // Sit alongside, sharing a wall.
+    candidatesX.push(o.maxX + t, o.minX - t - moving.width);
+    candidatesY.push(o.maxY + t, o.minY - t - moving.depth);
+    // Or line up with its edges.
+    candidatesX.push(o.minX, o.maxX - moving.width);
+    candidatesY.push(o.minY, o.maxY - moving.depth);
   }
-  const span = region.maxY - region.minY;
-  return {
-    position: {
-      x: wall === 'left' ? region.minX : region.maxX,
-      y:
-        span <= item.size.width
-          ? (region.minY + region.maxY) / 2
-          : clamp(position.y, region.minY + half, region.maxY - half),
-    },
-    rotation: rotationForWall(wall),
-    wall,
-    regionId: region.id,
+
+  const pick = (value: number, candidates: number[]) => {
+    let best = value;
+    let bestDelta = threshold;
+    for (const candidate of candidates) {
+      const delta = Math.abs(candidate - value);
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        best = candidate;
+      }
+    }
+    return best;
   };
-}
 
-/** Inward normal of a wall, used to offset wall items into the wall band in 3D. */
-export function inwardNormal(wall: Wall): Vec2 {
-  switch (wall) {
-    case 'top':
-      return { x: 0, y: 1 };
-    case 'bottom':
-      return { x: 0, y: -1 };
-    case 'left':
-      return { x: 1, y: 0 };
-    case 'right':
-      return { x: -1, y: 0 };
-  }
+  return { x: pick(position.x, candidatesX), y: pick(position.y, candidatesY) };
 }
 
 export function formatInches(value: number): string {
@@ -496,3 +648,10 @@ export function formatInches(value: number): string {
   if (feet === 0) return `${sign}${inches}"`;
   return `${sign}${feet}' ${inches}"`;
 }
+
+export function areaSqFt(squareInches: number): number {
+  return Math.round((squareInches / 144) * 10) / 10;
+}
+
+/** Kinds that count as storage rather than living space, for the figures. */
+export const STORAGE_KINDS: SpaceKind[] = ['closet'];

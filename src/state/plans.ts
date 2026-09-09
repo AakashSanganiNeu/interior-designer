@@ -1,7 +1,7 @@
-import { createRoom } from '../models/room';
-import type { Room } from '../models/room';
-import { createSampleRoom } from '../models/sample';
-import { LEGACY_ROOM_KEY, deserializeRoom } from '../utils/serialization';
+import { createLayout } from '../models/layout';
+import type { Layout } from '../models/layout';
+import { createSampleLayout } from '../models/sample';
+import { LEGACY_ROOM_KEY, deserializeLayout } from '../utils/serialization';
 
 const LIBRARY_KEY = 'room-planner:plans:v1';
 
@@ -10,7 +10,7 @@ export type Plan = {
   name: string;
   /** ISO timestamp of the last edit. */
   updatedAt: string;
-  room: Room;
+  layout: Layout;
 };
 
 export type PlanLibrary = {
@@ -25,8 +25,8 @@ export function newPlanId(): string {
   return `plan-${Date.now().toString(36)}-${counter.toString(36)}`;
 }
 
-export function makePlan(name: string, room: Room): Plan {
-  return { id: newPlanId(), name, updatedAt: new Date().toISOString(), room: { ...room, name } };
+export function makePlan(name: string, layout: Layout): Plan {
+  return { id: newPlanId(), name, updatedAt: new Date().toISOString(), layout: { ...layout, name } };
 }
 
 /** A name that does not collide with the plans already in the library. */
@@ -52,10 +52,10 @@ export function loadLibrary(): PlanLibrary {
   const stored = readLibrary();
   if (stored && stored.plans.length > 0) return stored;
 
-  const legacy = readLegacyRoom();
+  const legacy = readLegacyLayout();
   const plan = legacy
-    ? makePlan(legacy.name || 'My room', legacy)
-    : makePlan('Bedroom', createSampleRoom());
+    ? makePlan(legacy.name || 'My home', legacy)
+    : makePlan('Apartment', createSampleLayout());
   const library: PlanLibrary = { activeId: plan.id, plans: [plan] };
   saveLibrary(library);
   return library;
@@ -73,14 +73,24 @@ function readLibrary(): PlanLibrary | null {
     const plans: Plan[] = [];
     for (const entry of raw.plans) {
       if (typeof entry !== 'object' || entry === null) continue;
-      const candidate = entry as { id?: unknown; name?: unknown; updatedAt?: unknown; room?: unknown };
+      const candidate = entry as {
+        id?: unknown;
+        name?: unknown;
+        updatedAt?: unknown;
+        room?: unknown;
+        layout?: unknown;
+      };
       try {
-        const { room } = deserializeRoom(JSON.stringify({ version: 1, room: candidate.room }));
+        // `room` is the v1 shape: one room with attachments, migrated on read.
+        const payload = candidate.layout
+          ? { version: 2, layout: candidate.layout }
+          : { version: 1, room: candidate.room };
+        const { layout } = deserializeLayout(JSON.stringify(payload));
         plans.push({
           id: typeof candidate.id === 'string' && candidate.id ? candidate.id : newPlanId(),
-          name: typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name : room.name,
+          name: typeof candidate.name === 'string' && candidate.name.trim() ? candidate.name : layout.name,
           updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : new Date().toISOString(),
-          room,
+          layout,
         });
       } catch {
         // Skip a plan we cannot read rather than losing the whole library.
@@ -96,13 +106,13 @@ function readLibrary(): PlanLibrary | null {
   }
 }
 
-function readLegacyRoom(): Room | null {
+function readLegacyLayout(): Layout | null {
   try {
     const text = localStorage.getItem(LEGACY_ROOM_KEY);
     if (!text) return null;
-    const { room } = deserializeRoom(text);
+    const { layout } = deserializeLayout(text);
     localStorage.removeItem(LEGACY_ROOM_KEY);
-    return room;
+    return layout;
   } catch {
     return null;
   }
@@ -116,13 +126,13 @@ export function saveLibrary(library: PlanLibrary): void {
   }
 }
 
-/** Writes the room currently being edited back into its plan. */
-export function withActiveRoom(library: PlanLibrary, room: Room): PlanLibrary {
+/** Writes the layout currently being edited back into its plan. */
+export function withActiveLayout(library: PlanLibrary, layout: Layout): PlanLibrary {
   return {
     ...library,
     plans: library.plans.map((plan) =>
       plan.id === library.activeId
-        ? { ...plan, room, name: room.name || plan.name, updatedAt: new Date().toISOString() }
+        ? { ...plan, layout, name: layout.name || plan.name, updatedAt: new Date().toISOString() }
         : plan,
     ),
   };
@@ -135,7 +145,7 @@ export function addPlan(library: PlanLibrary, plan: Plan): PlanLibrary {
 export function removePlan(library: PlanLibrary, id: string): PlanLibrary {
   const plans = library.plans.filter((plan) => plan.id !== id);
   if (plans.length === 0) {
-    const fresh = makePlan('Untitled plan', createRoom());
+    const fresh = makePlan('Untitled plan', createLayout());
     return { activeId: fresh.id, plans: [fresh] };
   }
   return { activeId: library.activeId === id ? plans[plans.length - 1].id : library.activeId, plans };
@@ -145,7 +155,7 @@ export function duplicatePlan(library: PlanLibrary, id: string): PlanLibrary {
   const source = library.plans.find((plan) => plan.id === id);
   if (!source) return library;
   const name = uniquePlanName(library.plans, `${source.name} copy`);
-  return addPlan(library, makePlan(name, source.room));
+  return addPlan(library, makePlan(name, source.layout));
 }
 
 /** Human-readable "last edited" text for the plan list. */

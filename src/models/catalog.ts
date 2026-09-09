@@ -1,4 +1,4 @@
-import type { ItemSize, Mount, RoomItem, RoomItemType } from './room';
+import type { ItemSize, Mount, RoomItem, RoomItemType } from './layout';
 
 export type ItemShape = 'rect' | 'round';
 
@@ -580,6 +580,8 @@ export const CATALOG: Record<RoomItemType, ItemDefinition> = {
     defaultColor: '#c8ccd6',
     defaultProperties: { style: 'hinged', swing: 'in-left' },
     variants: [
+      { label: 'Doorway 36"', size: size(36, 5, 84), properties: { style: 'open' } },
+      { label: 'Wide opening', size: size(60, 5, 84), properties: { style: 'open' } },
       { label: 'Single 30"', size: size(30, 5, 80), properties: { style: 'hinged' } },
       { label: 'Single 36"', size: size(36, 5, 80), properties: { style: 'hinged' } },
       { label: 'Bifold 48"', size: size(48, 5, 80), properties: { style: 'bifold' } },

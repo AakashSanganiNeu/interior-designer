@@ -1,59 +1,31 @@
 import { useMemo, useState } from 'react';
 import { CATALOG, CATEGORY_ORDER, COLOR_SWATCHES } from '../models/catalog';
 import type { ItemDefinition, ItemVariant } from '../models/catalog';
-import type { ExtensionKind, RoomItemType } from '../models/room';
+import type { RoomItemType, SpaceKind } from '../models/layout';
 import { DRAG_MIME } from '../state/settings';
 import { formatInches } from '../utils/geometry';
 
 type Props = {
   /** Adds an item at the centre of the room. Dragging a card places it under the pointer instead. */
   onAdd: (type: RoomItemType, variant?: ItemVariant) => void;
-  /** Attaches a new closet, bathroom or alcove to a wall. */
-  onAddExtension: (kind: ExtensionKind) => void;
+  /** Adds another room to the plan, beside the selected one. */
+  onAddSpace: (kind: SpaceKind) => void;
   paintColor: string | null;
   onPaintColorChange: (color: string | null) => void;
 };
 
-const EXTENSIONS: { kind: ExtensionKind; label: string; icon: string; hint: string; size: string }[] = [
-  {
-    kind: 'room',
-    label: 'Another room',
-    icon: '🛏️',
-    hint: 'A second room through a door in the shared wall — rename it to anything',
-    size: "11' × 10', door",
-  },
-  {
-    kind: 'kitchen',
-    label: 'Kitchen',
-    icon: '🍳',
-    hint: 'A kitchen opening off this room',
-    size: "10' × 8' 6\", open",
-  },
-  {
-    kind: 'bathroom',
-    label: 'Bathroom',
-    icon: '🛁',
-    hint: 'En-suite attached outside the room',
-    size: "5' × 7', door",
-  },
-  {
-    kind: 'closet',
-    label: 'Walk-in closet',
-    icon: '🧺',
-    hint: 'Closet space attached outside the room',
-    size: "6' × 2' 6\", bifold",
-  },
-  {
-    kind: 'hallway',
-    label: 'Hallway',
-    icon: '🚶',
-    hint: 'A corridor leading away from this room',
-    size: "3' 6\" × 8', open",
-  },
-  { kind: 'alcove', label: 'Alcove', icon: '🧱', hint: 'Open nook attached outside the room', size: "5' × 2' 6\"" },
+const ROOM_KINDS: { kind: SpaceKind; label: string; icon: string; hint: string; size: string }[] = [
+  { kind: 'living', label: 'Living room', icon: '🛋️', hint: 'A living room', size: "14' × 13'" },
+  { kind: 'bedroom', label: 'Bedroom', icon: '🛏️', hint: 'A bedroom', size: "11' × 10'" },
+  { kind: 'kitchen', label: 'Kitchen', icon: '🍳', hint: 'A kitchen', size: "10' × 8' 6\"" },
+  { kind: 'bathroom', label: 'Bathroom', icon: '🛁', hint: 'A bathroom', size: "5' × 7'" },
+  { kind: 'closet', label: 'Closet', icon: '🧺', hint: 'A closet', size: "6' × 2' 6\"" },
+  { kind: 'hallway', label: 'Hallway', icon: '🚶', hint: 'A corridor between rooms', size: "3' 6\" × 8'" },
+  { kind: 'office', label: 'Office', icon: '💼', hint: 'A study or home office', size: "9' × 8'" },
+  { kind: 'other', label: 'Other room', icon: '⬜', hint: 'Any other room — rename it to anything', size: "10' × 10'" },
 ];
 
-export function ItemPalette({ onAdd, onAddExtension, paintColor, onPaintColorChange }: Props) {
+export function ItemPalette({ onAdd, onAddSpace, paintColor, onPaintColorChange }: Props) {
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<RoomItemType | null>(null);
 
@@ -108,15 +80,15 @@ export function ItemPalette({ onAdd, onAddExtension, paintColor, onPaintColorCha
 
       {!query.trim() && (
         <div className="palette__group">
-          <h3>Attached rooms &amp; spaces</h3>
+          <h3>Add a room</h3>
           <div className="palette__grid">
-            {EXTENSIONS.map((entry) => (
+            {ROOM_KINDS.map((entry) => (
               <div key={entry.kind} className="palette-card">
                 <button
                   type="button"
                   className="palette-card__main"
                   draggable={false}
-                  onClick={() => onAddExtension(entry.kind)}
+                  onClick={() => onAddSpace(entry.kind)}
                   title={entry.hint}
                 >
                   <span className="palette-card__icon" aria-hidden="true">

@@ -1,13 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExtensionInspector, ItemInspector } from './components/ItemInspector';
+import { ItemInspector, SpaceInspector } from './components/ItemInspector';
 import { ItemPalette } from './components/ItemPalette';
-import { RoomEditor2D } from './components/RoomEditor2D';
+import { PlanEditor2D } from './components/PlanEditor2D';
 import { Toolbar } from './components/Toolbar';
 import { definitionFor } from './models/catalog';
 import type { ItemVariant } from './models/catalog';
-import { createRoom } from './models/room';
-import type { RoomItemType, Vec2 } from './models/room';
-import { createSampleRoom } from './models/sample';
+import { createLayout } from './models/layout';
+import type { RoomItemType, Vec2 } from './models/layout';
+import { createSampleLayout } from './models/sample';
 import {
   activePlan,
   addPlan,
@@ -17,30 +17,30 @@ import {
   removePlan,
   saveLibrary,
   uniquePlanName,
-  withActiveRoom,
+  withActiveLayout,
 } from './state/plans';
 import type { PlanLibrary } from './state/plans';
 import { loadSettings, saveSettings } from './state/settings';
 import type { EditorSettings, ViewMode } from './state/settings';
 import { planPalette, resolveTheme } from './styles/theme';
 import type { ThemeName } from './styles/theme';
-import { useRoomStore } from './state/roomStore';
-import { collidingItemIds } from './utils/geometry';
-import { deserializeRoom, downloadRoom } from './utils/serialization';
+import { useLayoutStore } from './state/layoutStore';
+import { collidingItemIds, overlappingSpaceIds } from './utils/geometry';
+import { deserializeLayout, downloadLayout } from './utils/serialization';
 
 // three.js is a large dependency, so the 3D view arrives in its own chunk.
-const RoomViewer3D = lazy(() =>
-  import('./components/RoomViewer3D').then((module) => ({ default: module.RoomViewer3D })),
+const PlanViewer3D = lazy(() =>
+  import('./components/PlanViewer3D').then((module) => ({ default: module.PlanViewer3D })),
 );
 
 const initialLibrary = loadLibrary();
 
 export default function App() {
   const [library, setLibrary] = useState<PlanLibrary>(initialLibrary);
-  const { state, actions, selectedItem, selectedExtension, canUndo, canRedo } = useRoomStore(
-    activePlan(initialLibrary).room,
+  const { state, actions, selectedItem, selectedSpace, canUndo, canRedo } = useLayoutStore(
+    activePlan(initialLibrary).layout,
   );
-  const { room, selectedId } = state;
+  const { layout, selectedId } = state;
   const [settings, setSettings] = useState<EditorSettings>(loadSettings);
   const [viewMode, setViewMode] = useState<ViewMode>('split');
   const [paintColor, setPaintColor] = useState<string | null>(null);
@@ -71,13 +71,13 @@ export default function App() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setLibrary((current) => {
-        const next = withActiveRoom(current, room);
+        const next = withActiveLayout(current, layout);
         saveLibrary(next);
         return next;
       });
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [room]);
+  }, [layout]);
 
   /**
    * Every plan switch folds the in-progress room back into the library first,
@@ -85,16 +85,17 @@ export default function App() {
    */
   const switchPlan = useCallback(
     (mutate: (saved: PlanLibrary) => PlanLibrary, message?: string) => {
-      const next = mutate(withActiveRoom(library, room));
+      const next = mutate(withActiveLayout(library, layout));
       saveLibrary(next);
       setLibrary(next);
-      actions.hydrate(activePlan(next).room);
+      actions.hydrate(activePlan(next).layout);
       if (message) showNotice('info', message);
     },
-    [actions, library, room, showNotice],
+    [actions, library, layout, showNotice],
   );
 
-  const collisions = useMemo(() => collidingItemIds(room), [room]);
+  const collisions = useMemo(() => collidingItemIds(layout), [layout]);
+  const overlaps = useMemo(() => overlappingSpaceIds(layout), [layout]);
 
   const addItem = useCallback(
     (type: RoomItemType, variant?: ItemVariant, position?: Vec2, hostId?: string | null) => {
@@ -118,12 +119,12 @@ export default function App() {
     async (file: File) => {
       try {
         const text = await file.text();
-        const { room: imported, warnings } = deserializeRoom(text);
+        const { layout: imported, warnings } = deserializeLayout(text);
         switchPlan(
           (saved) => addPlan(saved, makePlan(uniquePlanName(saved.plans, imported.name), imported)),
           warnings.length
             ? `Imported “${imported.name}” with ${warnings.length} problem${warnings.length === 1 ? '' : 's'}.`
-            : `Imported “${imported.name}” as a new plan — ${imported.items.length} items.`,
+            : `Imported “${imported.name}” as a new plan — ${imported.spaces.length} rooms.`,
         );
       } catch (cause) {
         showNotice('error', cause instanceof Error ? cause.message : 'That file could not be read.');
@@ -158,12 +159,12 @@ export default function App() {
       }
       if (event.key === 'Escape') {
         actions.select(null);
-        actions.selectExtension(null);
+        actions.selectSpace(null);
         return;
       }
-      if (state.selectedExtensionId && (event.key === 'Delete' || event.key === 'Backspace')) {
+      if (state.selectedSpaceId && (event.key === 'Delete' || event.key === 'Backspace')) {
         event.preventDefault();
-        actions.deleteExtension(state.selectedExtensionId);
+        actions.deleteSpace(state.selectedSpaceId);
         return;
       }
       if (['1', '2', '3'].includes(event.key)) {
@@ -197,7 +198,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [actions, selectedId, state.selectedExtensionId, settings.snap, settings.step]);
+  }, [actions, selectedId, state.selectedSpaceId, settings.snap, settings.step]);
 
   const showPlan = viewMode !== '3d';
   const show3d = viewMode !== '2d';
@@ -205,13 +206,15 @@ export default function App() {
   return (
     <div className="app">
       <Toolbar
-        room={room}
+        layout={layout}
         settings={settings}
         viewMode={viewMode}
         canUndo={canUndo}
         canRedo={canRedo}
-        itemCount={room.items.length}
+        itemCount={layout.items.length}
+        spaceCount={layout.spaces.length}
         collisionCount={collisions.size}
+        overlapCount={overlaps.size}
         plans={library.plans}
         activePlanId={library.activeId}
         onSelectPlan={(id) =>
@@ -222,7 +225,7 @@ export default function App() {
         }
         onNewPlan={() =>
           switchPlan(
-            (saved) => addPlan(saved, makePlan(uniquePlanName(saved.plans, 'Untitled plan'), createRoom())),
+            (saved) => addPlan(saved, makePlan(uniquePlanName(saved.plans, 'Untitled plan'), createLayout())),
             'Started a new plan.',
           )
         }
@@ -230,16 +233,16 @@ export default function App() {
           switchPlan((saved) => duplicatePlan(saved, saved.activeId), 'Duplicated this plan.')
         }
         onDeletePlan={() => switchPlan((saved) => removePlan(saved, saved.activeId), 'Plan deleted.')}
-        onRoomChange={actions.updateRoom}
+        onLayoutChange={actions.updateLayout}
         onSettingsChange={(patch) => setSettings((current) => ({ ...current, ...patch }))}
         onViewModeChange={setViewMode}
         onUndo={actions.undo}
         onRedo={actions.redo}
-        onExport={() => downloadRoom(room)}
+        onExport={() => downloadLayout(layout)}
         onImport={handleImport}
         onLoadSample={() => {
-          actions.hydrate(createSampleRoom());
-          showNotice('info', 'Loaded the sample bedroom.');
+          actions.hydrate(createSampleLayout());
+          showNotice('info', 'Loaded the sample apartment.');
         }}
         onClearItems={() => actions.clearItems()}
       />
@@ -247,33 +250,34 @@ export default function App() {
       <main className={`workspace workspace--${viewMode}`}>
         <ItemPalette
           onAdd={(type, variant) => addItem(type, variant)}
-          onAddExtension={actions.addExtension}
+          onAddSpace={actions.addSpace}
           paintColor={paintColor}
           onPaintColorChange={setPaintColor}
         />
 
         <div className="stage">
           {showPlan && (
-            <RoomEditor2D
-              room={room}
+            <PlanEditor2D
+              layout={layout}
               selectedId={selectedId}
-              selectedExtensionId={state.selectedExtensionId}
+              selectedSpaceId={state.selectedSpaceId}
               settings={settings}
               palette={palette}
               onSelect={actions.select}
-              onSelectExtension={actions.selectExtension}
+              onSelectSpace={actions.selectSpace}
               onCheckpoint={actions.checkpoint}
               onMove={(id, position, hostId) => actions.placeItem(id, position, hostId, true)}
               onRotate={(id, rotation) => actions.updateItem(id, { rotation }, true)}
               onResize={(id, size) => actions.updateItem(id, { size }, true)}
               onAdd={(type, position, hostId) => addItem(type, undefined, position, hostId)}
-              onSlideExtension={(id, along) => actions.updateExtension(id, { along }, true)}
+              onMoveSpace={(id, position) => actions.moveSpace(id, position, true)}
+              onResizeSpace={(id, size) => actions.updateSpace(id, size, true)}
             />
           )}
           {show3d && (
             <Suspense fallback={<div className="viewer3d viewer3d--loading">Preparing the 3D view…</div>}>
-              <RoomViewer3D
-                room={room}
+              <PlanViewer3D
+                layout={layout}
                 selectedId={selectedId}
                 onSelect={actions.select}
                 theme={theme}
@@ -283,23 +287,24 @@ export default function App() {
           )}
         </div>
 
-        {selectedExtension ? (
-          <ExtensionInspector
-            extension={selectedExtension}
-            room={room}
-            onUpdate={actions.updateExtension}
-            onDelete={actions.deleteExtension}
+        {selectedSpace ? (
+          <SpaceInspector
+            space={selectedSpace}
+            layout={layout}
+            onUpdate={actions.updateSpace}
+            onDelete={actions.deleteSpace}
+            onDuplicate={actions.duplicateSpace}
           />
         ) : (
           <ItemInspector
             item={selectedItem}
-            room={room}
+            layout={layout}
             onUpdate={actions.updateItem}
             onCheckpoint={actions.checkpoint}
             onDelete={actions.deleteItem}
             onDuplicate={actions.duplicateItem}
             onPlaceOnFloor={(id) => {
-              const item = room.items.find((candidate) => candidate.id === id);
+              const item = layout.items.find((candidate) => candidate.id === id);
               if (item) actions.placeItem(id, item.position, null);
             }}
           />

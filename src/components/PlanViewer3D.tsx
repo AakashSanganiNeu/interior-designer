@@ -9,26 +9,27 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { definitionFor } from '../models/catalog';
-import type { Room, RoomExtension, RoomItem } from '../models/room';
+import type { Layout, RoomItem } from '../models/layout';
 import {
-  MAIN_REGION_ID,
   WALL_THICKNESS,
+  adjacentSpaces,
+  bandOfItem,
   elevationOf,
-  extensionOpening,
   inwardNormal,
+  itemOnBand,
+  itemSpanOnBand,
   planBounds,
-  regionsOf,
-  rotationForWall,
-  sharedRange,
-  wallPlacementOf,
+  wallBands,
+  wallBlocksView,
+  wallForRotation,
 } from '../utils/geometry';
-import type { Region, Wall } from '../utils/geometry';
+import type { WallBand } from '../utils/geometry';
 import { darken, lighten } from '../utils/color';
 import { scenePalette } from '../styles/theme';
 import type { ScenePalette, ThemeName } from '../styles/theme';
 
 type Props = {
-  room: Room;
+  layout: Layout;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   theme: ThemeName;
@@ -43,7 +44,7 @@ type Lights = {
   ambient: THREE.AmbientLight;
 };
 
-export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }: Props) {
+export function PlanViewer3D({ layout, selectedId, onSelect, theme, depthEffects }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<{
     scene: THREE.Scene;
@@ -57,12 +58,12 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
   /** Post-processing chain, present only while depth effects are on. */
   const postRef = useRef<{ composer: EffectComposer; gtao: GTAOPass } | null>(null);
   const meshesRef = useRef(new Map<string, { group: THREE.Group; signature: string }>());
-  const wallsRef = useRef<Map<string, THREE.Group> | null>(null);
+  const wallsRef = useRef<Map<string, WallSlice> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
-  const roomRef = useRef(room);
-  roomRef.current = room;
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const paletteRef = useRef(scenePalette(theme));
   paletteRef.current = scenePalette(theme);
   const frameRef = useRef<(() => void) | null>(null);
@@ -129,7 +130,7 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
 
     const lights: Lights = { sun, fill, hemi, ambient };
     sceneRef.current = { scene, camera, renderer, controls, shell, itemsRoot, lights };
-    applyScene(scene, renderer, lights, paletteRef.current, roomRef.current);
+    applyScene(scene, renderer, lights, paletteRef.current, layoutRef.current);
 
     // Re-frame on resize until the viewer has been orbited by hand.
     let userMoved = false;
@@ -139,7 +140,7 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
     controls.addEventListener('start', onControlStart);
 
     frameRef.current = () => {
-      frameCamera(camera, controls, roomRef.current);
+      frameCamera(camera, controls, layoutRef.current);
       userMoved = false;
     };
 
@@ -151,7 +152,7 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
       postRef.current?.gtao.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      if (!userMoved) frameCamera(camera, controls, roomRef.current);
+      if (!userMoved) frameCamera(camera, controls, layoutRef.current);
     };
     resizeRef.current = resize;
     resize();
@@ -162,7 +163,7 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
     const tick = () => {
       frame = requestAnimationFrame(tick);
       controls.update();
-      hideWallsInFront(wallsRef.current, meshesRef.current, camera.position, roomRef.current);
+      hideWallsInFront(wallsRef.current, meshesRef.current, camera.position);
       const post = postRef.current;
       if (post) post.composer.render();
       else renderer.render(scene, camera);
@@ -218,7 +219,7 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
   // Re-frame whenever the plan's outline changes.
   useEffect(() => {
     frameRef.current?.();
-  }, [room.widthInches, room.depthInches, room.heightInches, room.extensions.length]);
+  }, [layout.spaces.length, JSON.stringify(planBounds(layout))]);
 
   /**
    * Light, fog and exposure follow the theme; dark mode is a night scene lit
@@ -228,8 +229,8 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
   useEffect(() => {
     const context = sceneRef.current;
     if (!context) return;
-    applyScene(context.scene, context.renderer, context.lights, scenePalette(theme), room);
-  }, [theme, room]);
+    applyScene(context.scene, context.renderer, context.lights, scenePalette(theme), layout);
+  }, [theme, layout]);
 
   // The post-processing chain, rebuilt when the depth-effects toggle changes.
   useEffect(() => {
@@ -268,7 +269,7 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
     }
 
     postRef.current = post;
-    fitAmbientOcclusion(post.gtao, roomRef.current);
+    fitAmbientOcclusion(post.gtao, layoutRef.current);
     resizeRef.current?.();
     return () => {
       postRef.current = null;
@@ -280,29 +281,33 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
   // Ambient occlusion is clipped to the plan, so the ground stays clean.
   useEffect(() => {
     const gtao = postRef.current?.gtao;
-    if (gtao) fitAmbientOcclusion(gtao, room);
-  }, [room.widthInches, room.depthInches, room.heightInches, room.extensions]);
+    if (gtao) fitAmbientOcclusion(gtao, layout);
+  }, [layout.spaces]);
 
   // Floor and walls: rebuilt only when the shell or one of its openings changes.
   const shellKey = useMemo(
     () =>
       JSON.stringify([
         theme,
-        room.widthInches,
-        room.depthInches,
-        room.heightInches,
-        room.extensions,
-        room.items
+        layout.spaces,
+        layout.items
           .filter((item) => definitionFor(item.type).mount === 'wall')
-          .map((item) => [item.type, item.position.x, item.position.y, item.size.width, item.size.height, item.properties.sillHeight]),
+          .map((item: RoomItem) => [
+            item.type,
+            item.position.x,
+            item.position.y,
+            item.size.width,
+            item.size.height,
+            item.properties.sillHeight,
+          ]),
       ]),
-    [room, theme],
+    [layout, theme],
   );
 
   useEffect(() => {
     const context = sceneRef.current;
     if (!context) return;
-    const { group, wallGroups } = buildShell(roomRef.current, paletteRef.current);
+    const { group, wallGroups } = buildShell(layoutRef.current, paletteRef.current);
     context.shell.add(group);
     wallsRef.current = wallGroups;
     return () => {
@@ -319,9 +324,9 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
     const meshes = meshesRef.current;
     const seen = new Set<string>();
 
-    for (const item of room.items) {
+    for (const item of layout.items) {
       seen.add(item.id);
-      const signature = itemSignature(item, room, theme);
+      const signature = itemSignature(item, layout, theme);
       const existing = meshes.get(item.id);
       if (existing && existing.signature === signature) continue;
       if (existing) {
@@ -332,8 +337,8 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
       const palette = scenePalette(theme);
       const group =
         definitionFor(item.type).mount === 'wall'
-          ? buildWallFitting(item, room, palette)
-          : buildFloorItem(item, elevationOf(item, room), palette);
+          ? buildWallFitting(item, layout, palette)
+          : buildFloorItem(item, elevationOf(item, layout), palette);
       if (!group) continue;
       context.itemsRoot.add(group);
       meshes.set(item.id, { group, signature });
@@ -345,14 +350,14 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
       disposeTree(entry.group);
       meshes.delete(id);
     }
-  }, [room, theme]);
+  }, [layout, theme]);
 
   // Selection outline.
   useEffect(() => {
     if (!sceneRef.current || !selectedId) return;
     const group = meshesRef.current.get(selectedId)?.group;
     if (!group) return;
-    const item = room.items.find((candidate) => candidate.id === selectedId);
+    const item = layout.items.find((candidate: RoomItem) => candidate.id === selectedId);
     if (!item) return;
     const box = new THREE.BoxGeometry(item.size.width + 1, item.size.height + 1, item.size.depth + 1);
     const outline = new THREE.LineSegments(
@@ -367,7 +372,7 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
       box.dispose();
       disposeTree(outline);
     };
-  }, [room, selectedId, theme]);
+  }, [layout, selectedId, theme]);
 
   if (error) {
     return (
@@ -390,30 +395,27 @@ export function RoomViewer3D({ room, selectedId, onSelect, theme, depthEffects }
 }
 
 /**
- * Positions the camera so the whole plan fits — the room together with any
- * extensions — whatever the pane's shape, looking down from one corner.
+ * Positions the camera so the whole plan fits — every room in it — whatever the
+ * pane's shape, looking down from one corner.
  */
-function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, room: Room): void {
-  const bounds = planBounds(room);
+function frameCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, layout: Layout): void {
+  const bounds = planBounds(layout);
   const radius = Math.hypot(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) / 2 + 12;
   const verticalHalf = (camera.fov * Math.PI) / 360;
   const horizontalHalf = Math.atan(Math.tan(verticalHalf) * camera.aspect);
   const distance = Math.max(radius / Math.sin(verticalHalf), radius / Math.sin(horizontalHalf)) * 1.02;
   const direction = new THREE.Vector3(-0.4, 1.05, 0.9).normalize();
-  controls.target.set(
-    (bounds.minX + bounds.maxX) / 2,
-    room.heightInches * 0.2,
-    (bounds.minY + bounds.maxY) / 2,
-  );
+  const tallest = Math.max(96, ...layout.spaces.map((space) => space.height));
+  controls.target.set((bounds.minX + bounds.maxX) / 2, tallest * 0.2, (bounds.minY + bounds.maxY) / 2);
   camera.position.copy(controls.target).addScaledVector(direction, distance);
   camera.lookAt(controls.target);
   controls.update();
 }
 
 /** Anything that changes an item's geometry or palette invalidates its mesh. */
-function itemSignature(item: RoomItem, room: Room, theme: ThemeName): string {
-  const wallContext = definitionFor(item.type).mount === 'wall' ? [room.widthInches, room.depthInches] : null;
-  return JSON.stringify([item, wallContext, elevationOf(item, room), theme]);
+function itemSignature(item: RoomItem, layout: Layout, theme: ThemeName): string {
+  const band = definitionFor(item.type).mount === 'wall' ? bandOfItem(layout, item) : null;
+  return JSON.stringify([item, band && [band.key, band.height], elevationOf(item, layout), theme]);
 }
 
 /**
@@ -426,9 +428,9 @@ function applyScene(
   renderer: THREE.WebGLRenderer,
   lights: Lights,
   palette: ScenePalette,
-  room: Room,
+  layout: Layout,
 ): void {
-  const bounds = planBounds(room);
+  const bounds = planBounds(layout);
   const centre = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, 0, (bounds.minY + bounds.maxY) / 2);
   const radius = Math.hypot(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) / 2 + 24;
 
@@ -463,12 +465,13 @@ function applyScene(
 }
 
 /** Limits ambient occlusion to the plan, so the open ground stays untouched. */
-function fitAmbientOcclusion(gtao: GTAOPass, room: Room): void {
-  const bounds = planBounds(room);
+function fitAmbientOcclusion(gtao: GTAOPass, layout: Layout): void {
+  const bounds = planBounds(layout);
+  const tallest = Math.max(96, ...layout.spaces.map((space) => space.height));
   gtao.setSceneClipBox(
     new THREE.Box3(
       new THREE.Vector3(bounds.minX - 24, -12, bounds.minY - 24),
-      new THREE.Vector3(bounds.maxX + 24, room.heightInches + 24, bounds.maxY + 24),
+      new THREE.Vector3(bounds.maxX + 24, tallest + 24, bounds.maxY + 24),
     ),
   );
 }
@@ -503,51 +506,54 @@ function cylinder(radius: number, height: number, color: string) {
 }
 
 /** A rectangle on a wall, measured along the wall (start/end) and vertically (bottom/top). */
+/** A rectangle on a wall, measured along the wall and vertically. */
 type Span = { start: number; end: number; bottom: number; top: number };
-/** Where a door or window interrupts the wall. */
+/** Where a door or window interrupts a wall. */
 type Opening = Span;
 
-/** Key for one side of one region, e.g. `room:top`. */
-type WallKey = string;
-
-const wallKey = (regionId: string, wall: Wall): WallKey => `${regionId}:${wall}`;
-
-const oppositeWall = (wall: Wall): Wall =>
-  wall === 'top' ? 'bottom' : wall === 'bottom' ? 'top' : wall === 'left' ? 'right' : 'left';
+/**
+ * One built stretch of wall, with the rooms it separates. Walls are merged for
+ * geometry — two rooms side by side share one wall — but culled per stretch, so
+ * the outside end of a long wall can vanish while the shared part stays.
+ */
+type WallSlice = {
+  group: THREE.Group;
+  axis: 'h' | 'v';
+  line: number;
+  negative: number;
+  positive: number;
+};
 
 /**
- * Walls standing between the camera and a space are hidden, so orbiting always
- * looks into the room and its extensions instead of at the back of a wall.
+ * Walls standing between the camera and every room they serve are hidden, so
+ * orbiting always looks into the plan instead of at the back of a wall. A wall
+ * between two rooms is never hidden: whichever side the camera is on, it is
+ * inside one of them.
  */
 function hideWallsInFront(
-  walls: Map<WallKey, THREE.Group> | null,
+  walls: Map<string, WallSlice> | null,
   fittings: Map<string, { group: THREE.Group }>,
   camera: THREE.Vector3,
-  room: Room,
 ): void {
   if (!walls) return;
-  const visible = new Map<WallKey, boolean>();
-  for (const region of regionsOf(room)) {
-    visible.set(wallKey(region.id, 'top'), camera.z > region.minY);
-    visible.set(wallKey(region.id, 'bottom'), camera.z < region.maxY);
-    visible.set(wallKey(region.id, 'left'), camera.x > region.minX);
-    visible.set(wallKey(region.id, 'right'), camera.x < region.maxX);
+  for (const slice of walls.values()) {
+    const across = slice.axis === 'h' ? camera.z : camera.x;
+    slice.group.visible = !wallBlocksView(across, slice.line, slice.negative, slice.positive);
   }
-  for (const [key, group] of walls) group.visible = visible.get(key) ?? true;
   for (const { group } of fittings.values()) {
-    const wall = group.userData.wall as Wall | undefined;
-    const regionId = (group.userData.regionId as string | undefined) ?? MAIN_REGION_ID;
-    if (wall) group.visible = visible.get(wallKey(regionId, wall)) ?? true;
+    const slice = group.userData.wallSlice as Omit<WallSlice, 'group'> | undefined;
+    if (!slice) continue;
+    const across = slice.axis === 'h' ? camera.z : camera.x;
+    group.visible = !wallBlocksView(across, slice.line, slice.negative, slice.positive);
   }
 }
 
 function buildShell(
-  room: Room,
+  layout: Layout,
   palette: ScenePalette,
-): { group: THREE.Group; wallGroups: Map<WallKey, THREE.Group> } {
+): { group: THREE.Group; wallGroups: Map<string, WallSlice> } {
   const group = new THREE.Group();
-  const regions = regionsOf(room);
-  const bounds = planBounds(room);
+  const bounds = planBounds(layout);
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry((bounds.maxX - bounds.minX) * 3 + 800, (bounds.maxY - bounds.minY) * 3 + 800),
@@ -558,149 +564,72 @@ function buildShell(
   ground.receiveShadow = true;
   group.add(ground);
 
-  const wallGroups = new Map<WallKey, THREE.Group>();
-  const walls: Wall[] = ['top', 'right', 'bottom', 'left'];
-
-  for (const region of regions) {
-    const H = region.height;
+  for (const space of layout.spaces) {
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(region.maxX - region.minX, region.maxY - region.minY),
-      material(palette.floor[region.kind] ?? palette.floor.room, { roughness: 0.9 }),
+      new THREE.PlaneGeometry(space.width, space.depth),
+      material(palette.floor[space.kind] ?? palette.floor.other, { roughness: 0.9 }),
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set((region.minX + region.maxX) / 2, 0, (region.minY + region.maxY) / 2);
+    floor.position.set(space.x + space.width / 2, 0, space.y + space.depth / 2);
     floor.receiveShadow = true;
     group.add(floor);
-
-    for (const wall of walls) {
-      const container = new THREE.Group();
-      wallGroups.set(wallKey(region.id, wall), container);
-      group.add(container);
-
-      const horizontal = wall === 'top' || wall === 'bottom';
-      const from = horizontal ? region.minX : region.minY;
-      const to = horizontal ? region.maxX : region.maxY;
-
-      for (const piece of wallPieces(openingsForWall(room, region, wall), from, to, H)) {
-        const along = piece.end - piece.start;
-        const height = piece.top - piece.bottom;
-        if (along <= 0.01 || height <= 0.01) continue;
-        const mesh = horizontal
-          ? box(along, height, WALL_THICKNESS, palette.wall, { roughness: 0.95 })
-          : box(WALL_THICKNESS, height, along, palette.wall, { roughness: 0.95 });
-        const mid = (piece.start + piece.end) / 2;
-        const y = (piece.bottom + piece.top) / 2;
-        switch (wall) {
-          case 'top':
-            mesh.position.set(mid, y, region.minY - WALL_THICKNESS / 2);
-            break;
-          case 'bottom':
-            mesh.position.set(mid, y, region.maxY + WALL_THICKNESS / 2);
-            break;
-          case 'left':
-            mesh.position.set(region.minX - WALL_THICKNESS / 2, y, mid);
-            break;
-          case 'right':
-            mesh.position.set(region.maxX + WALL_THICKNESS / 2, y, mid);
-            break;
-        }
-        container.add(mesh);
-      }
-    }
   }
 
-  // Doors in the openings that connect the extensions to the room.
-  for (const extension of room.extensions) {
-    const leaves = buildExtensionDoor(room, extension, palette);
-    if (leaves) group.add(leaves);
+  // One wall per merged stretch, so two rooms side by side share it; each piece
+  // is grouped with the rooms it separates so it can be culled on its own.
+  const wallGroups = new Map<string, WallSlice>();
+  for (const band of wallBands(layout)) {
+    for (const piece of wallPieces(openingsOnBand(layout, band), band.from, band.to, band.height)) {
+      const along = piece.end - piece.start;
+      const height = piece.top - piece.bottom;
+      if (along <= 0.01 || height <= 0.01) continue;
+
+      const key = `${band.key}:${Math.round(piece.start * 100) / 100}:${Math.round(piece.bottom * 100) / 100}`;
+      const rooms = adjacentSpaces(layout, band.axis, band.line, piece.start, piece.end);
+      const container = new THREE.Group();
+      wallGroups.set(key, {
+        group: container,
+        axis: band.axis,
+        line: band.line,
+        negative: rooms.negative.length,
+        positive: rooms.positive.length,
+      });
+      group.add(container);
+
+      const mesh =
+        band.axis === 'h'
+          ? box(along, height, WALL_THICKNESS, palette.wall, { roughness: 0.95 })
+          : box(WALL_THICKNESS, height, along, palette.wall, { roughness: 0.95 });
+      const mid = (piece.start + piece.end) / 2;
+      const y = (piece.bottom + piece.top) / 2;
+      if (band.axis === 'h') mesh.position.set(mid, y, band.line);
+      else mesh.position.set(band.line, y, mid);
+      container.add(mesh);
+    }
   }
 
   return { group, wallGroups };
 }
 
-/**
- * Height of the doorway an extension opens in the shared wall. An open space
- * shares its full height with the room; a doorway is door-height.
- */
-function extensionOpeningHeight(room: Room, extension: RoomExtension): number {
-  const usable = Math.min(room.heightInches, extension.heightInches ?? room.heightInches);
-  return extension.doorStyle === 'open' ? usable : Math.min(usable, 82);
-}
-
-function openingsForWall(room: Room, region: Region, wall: Wall): Opening[] {
+/** Doors and windows cut through the wall they are mounted on. */
+function openingsOnBand(layout: Layout, band: WallBand): Opening[] {
   const openings: Opening[] = [];
-  const height = region.height;
-
-  // Where an attached space meets the room, the room's wall already stands, so
-  // only the stretches that overhang the room's corner need building here.
-  if (region.extension && wall === oppositeWall(region.extension.wall)) {
-    const shared = sharedRange(room, region.extension);
-    openings.push({ start: shared.start, end: shared.end, bottom: 0, top: height });
-  }
-
-  for (const item of room.items) {
+  for (const item of layout.items) {
     const def = definitionFor(item.type);
     if (def.mount !== 'wall' || !def.opening) continue;
-    const placement = wallPlacementOf(item, room);
-    if (placement.wall !== wall || placement.regionId !== region.id) continue;
-    const along = wall === 'top' || wall === 'bottom' ? item.position.x : item.position.y;
+    if (!itemOnBand(item, band)) continue;
+    const { start, end } = itemSpanOnBand(item, band);
     const bottom = item.type === 'window' ? Number(item.properties.sillHeight ?? 32) : 0;
     openings.push({
-      start: along - item.size.width / 2,
-      end: along + item.size.width / 2,
+      start,
+      end,
       bottom,
-      top: Math.min(height, bottom + item.size.height),
+      top: Math.min(band.height, bottom + item.size.height),
     });
   }
-
-  // The room's own wall is opened up where an extension joins it.
-  if (!region.extension) {
-    for (const extension of room.extensions) {
-      if (extension.wall !== wall) continue;
-      const { start, end } = extensionOpening(room, extension);
-      if (end - start <= 0.5) continue;
-      openings.push({ start, end, bottom: 0, top: extensionOpeningHeight(room, extension) });
-    }
-  }
-
   return openings.sort((a, b) => a.start - b.start);
 }
 
-/** Leaves hung in an extension's doorway, matching its door style. */
-function buildExtensionDoor(
-  room: Room,
-  extension: RoomExtension,
-  palette: ScenePalette,
-): THREE.Group | null {
-  if (extension.doorStyle === 'open') return null;
-  const { start, end } = extensionOpening(room, extension);
-  const width = end - start;
-  if (width <= 1) return null;
-
-  const centre = (start + end) / 2;
-  const group = new THREE.Group();
-  const along = extension.wall === 'top' || extension.wall === 'bottom' ? { x: centre } : { y: centre };
-  const line =
-    extension.wall === 'top'
-      ? { x: along.x!, z: 0 }
-      : extension.wall === 'bottom'
-        ? { x: along.x!, z: room.depthInches }
-        : extension.wall === 'left'
-          ? { x: 0, z: along.y! }
-          : { x: room.widthInches, z: along.y! };
-
-  group.position.set(line.x, 0, line.z);
-  group.rotation.y = (-rotationForWall(extension.wall) * Math.PI) / 180;
-  group.add(
-    buildDoorLeaves(extension.doorStyle, width, extensionOpeningHeight(room, extension) - 2, palette.frame, 'in-left'),
-  );
-  return group;
-}
-
-/**
- * Door leaves in a local frame where +x runs along the wall and +z points into
- * the room. Shared by door items and the doorways into extensions.
- */
 function buildDoorLeaves(
   style: string,
   width: number,
@@ -803,17 +732,28 @@ function wallPieces(openings: Opening[], from: number, to: number, height: numbe
  * hung items (posters, shelves, a guitar) sit against the inner face at the
  * height they are mounted.
  */
-function buildWallFitting(item: RoomItem, room: Room, palette: ScenePalette): THREE.Group | null {
-  const { wall, regionId } = wallPlacementOf(item, room);
+function buildWallFitting(item: RoomItem, layout: Layout, palette: ScenePalette): THREE.Group | null {
+  const band = bandOfItem(layout, item);
+  const wall = wallForRotation(item.rotation);
   const normal = inwardNormal(wall);
   const def = definitionFor(item.type);
   const group = new THREE.Group();
   group.userData.itemId = item.id;
-  group.userData.wall = wall;
-  group.userData.regionId = regionId;
+  // Fittings vanish along with the wall they are mounted on.
+  if (band) {
+    const { start, end } = itemSpanOnBand(item, band);
+    const rooms = adjacentSpaces(layout, band.axis, band.line, start, end);
+    group.userData.wallSlice = {
+      axis: band.axis,
+      line: band.line,
+      negative: rooms.negative.length,
+      positive: rooms.positive.length,
+    };
+  }
 
-  // Openings straddle the wall band; hung items stand just inside the wall face.
-  const inset = def.opening ? -WALL_THICKNESS / 2 : item.size.depth / 2;
+  // Openings fill the wall they are cut into; hung items stand against its
+  // inner face, which is half a wall's thickness in from the centre line.
+  const inset = def.opening ? 0 : WALL_THICKNESS / 2 + item.size.depth / 2;
   group.position.set(item.position.x + normal.x * inset, 0, item.position.y + normal.y * inset);
   group.rotation.y = (-item.rotation * Math.PI) / 180;
 
@@ -856,15 +796,12 @@ function buildWallFitting(item: RoomItem, room: Room, palette: ScenePalette): TH
     header.position.set(0, item.size.height + jambWidth / 2, 0);
     group.add(header);
 
-    group.add(
-      buildDoorLeaves(
-        String(item.properties.style ?? 'hinged'),
-        item.size.width,
-        item.size.height - 1,
-        item.color,
-        String(item.properties.swing ?? 'in-left'),
-      ),
-    );
+    const style = String(item.properties.style ?? 'hinged');
+    if (style !== 'open') {
+      group.add(
+        buildDoorLeaves(style, item.size.width, item.size.height - 1, item.color, String(item.properties.swing ?? 'in-left')),
+      );
+    }
     return group;
   }
 

@@ -1,6 +1,7 @@
 /**
- * Core data model. Every length in this app is stored in inches; only the
- * renderers convert to pixels (2D) or feet-scaled world units (3D).
+ * Core data model. A layout is a set of rooms — `Space`s — laid out side by side
+ * in one plan, plus the furniture and fittings standing in them. Every length is
+ * in inches; only the renderers convert to pixels (2D) or world units (3D).
  */
 
 export type Vec2 = { x: number; y: number };
@@ -64,7 +65,7 @@ export type RoomItemType =
   | 'wallTv'
   | 'wallSpeaker';
 
-/** Floor items sit on the ground; wall items live in the wall plane. */
+/** Floor items sit on the ground; wall items live in a wall. */
 export type Mount = 'floor' | 'wall';
 
 export type ItemSize = {
@@ -94,83 +95,77 @@ export type RoomItem = {
   type: RoomItemType;
   /** User-editable name shown in the plan and the inspector. */
   label: string;
-  /** Centre of the item's footprint, in inches from the room's top-left corner. */
+  /** Centre of the item's footprint, in plan inches. */
   position: Vec2;
   size: ItemSize;
   /** Clockwise rotation about the footprint centre, in degrees. */
   rotation: number;
   color: string;
-  /** Type-specific extras, e.g. `swing` for doors. Kept loose on purpose. */
+  /** Type-specific extras, e.g. `style` for doors. Kept loose on purpose. */
   properties: Record<string, unknown>;
   /** Set when the item sits on another item rather than on the floor. */
   support: SupportRef | null;
 };
 
-/** Which side of a rectangle something is attached to. */
+/** Which side of a rectangle something is on. */
 export type WallSide = 'top' | 'right' | 'bottom' | 'left';
 
-/**
- * What an attached space is for. `room` is the generic one — a second bedroom,
- * a study, a living room — named freely by the user.
- */
-export type ExtensionKind = 'room' | 'closet' | 'bathroom' | 'kitchen' | 'hallway' | 'alcove';
+export type SpaceKind =
+  | 'living'
+  | 'bedroom'
+  | 'kitchen'
+  | 'bathroom'
+  | 'closet'
+  | 'hallway'
+  | 'office'
+  | 'other';
 
-export const EXTENSION_KINDS: ExtensionKind[] = ['room', 'closet', 'bathroom', 'kitchen', 'hallway', 'alcove'];
+export const SPACE_KINDS: SpaceKind[] = [
+  'living',
+  'bedroom',
+  'kitchen',
+  'bathroom',
+  'closet',
+  'hallway',
+  'office',
+  'other',
+];
 
 /**
- * A space attached to the outside of one of the room's walls: another room, a
- * walk-in closet, an en-suite bathroom, a kitchen, a hallway or an open alcove.
- * It has its own floor, walls and ceiling height, and connects to the room
- * through an opening in the shared wall.
+ * One room: an interior rectangle placed anywhere in the plan. Rooms are peers —
+ * none of them owns the others. Two rooms laid a wall's thickness apart share
+ * the wall between them, and a door dropped on that wall joins them up.
  */
-export type RoomExtension = {
+export type Space = {
   id: string;
-  kind: ExtensionKind;
   name: string;
-  wall: WallSide;
-  /** Distance from the wall's start corner to the extension's near edge, in inches. */
-  along: number;
-  /** Extent along the shared wall. */
+  kind: SpaceKind;
+  /** Top-left corner of the interior, in plan inches. May be negative. */
+  x: number;
+  y: number;
+  /** Interior extent along x. */
   width: number;
-  /** How far it projects away from the room. */
+  /** Interior extent along y. */
   depth: number;
-  /** Width of the connecting opening; the full width reads as a wide-open alcove. */
-  openingWidth: number;
-  doorStyle: 'open' | 'hinged' | 'bifold' | 'sliding';
-  /** Its own floor-to-ceiling height, or null to follow the room's. */
-  heightInches: number | null;
+  /** Floor-to-ceiling height. */
+  height: number;
 };
 
-export type Room = {
-  widthInches: number;
-  /** Room extent along the vertical axis of the plan. */
-  depthInches: number;
-  /** Floor-to-ceiling height, used by the 3D view. */
-  heightInches: number;
+export type Layout = {
   name: string;
+  spaces: Space[];
   items: RoomItem[];
-  /** Closets, bathrooms and alcoves attached outside the main rectangle. */
-  extensions: RoomExtension[];
+  /** Ceiling height given to newly added rooms. */
+  defaultHeight: number;
 };
 
-export const EXTENSION_LIMITS = {
-  minWidth: 18,
-  maxWidth: 900,
-  minDepth: 18,
-  maxDepth: 600,
-  /**
-   * How much wall an attached space must share with the room. An attached room
-   * may be wider than the wall it hangs off and overhang the corner, as long as
-   * this much is still shared — there has to be somewhere to put the doorway.
-   */
-  minShared: 24,
-} as const;
-
-export const ROOM_LIMITS = {
+export const SPACE_LIMITS = {
   minSide: 24,
   maxSide: 1200,
   minHeight: 60,
   maxHeight: 240,
+  /** Rooms may not be dragged further than this from the origin. */
+  maxOffset: 4000,
 } as const;
 
 export const ITEM_LIMITS = {
@@ -181,22 +176,51 @@ export const ITEM_LIMITS = {
   maxHeight: 200,
 } as const;
 
-export function createRoom(): Room {
+export const DEFAULT_CEILING = 96;
+
+const SPACE_DEFAULTS: Record<SpaceKind, { width: number; depth: number; name: string }> = {
+  living: { width: 180, depth: 156, name: 'Living room' },
+  bedroom: { width: 132, depth: 120, name: 'Bedroom' },
+  kitchen: { width: 120, depth: 102, name: 'Kitchen' },
+  bathroom: { width: 60, depth: 84, name: 'Bathroom' },
+  closet: { width: 72, depth: 30, name: 'Closet' },
+  hallway: { width: 42, depth: 96, name: 'Hallway' },
+  office: { width: 108, depth: 96, name: 'Office' },
+  other: { width: 120, depth: 120, name: 'Room' },
+};
+
+export function spaceDefaults(kind: SpaceKind) {
+  return SPACE_DEFAULTS[kind];
+}
+
+let spaceCounter = 0;
+
+export function newSpaceId(): string {
+  spaceCounter += 1;
+  return `space-${Date.now().toString(36)}-${spaceCounter.toString(36)}`;
+}
+
+export function createSpace(kind: SpaceKind, x: number, y: number, height = DEFAULT_CEILING): Space {
+  const defaults = SPACE_DEFAULTS[kind];
   return {
-    name: 'My room',
-    widthInches: 144,
-    depthInches: 120,
-    heightInches: 96,
-    items: [],
-    extensions: [],
+    id: newSpaceId(),
+    name: defaults.name,
+    kind,
+    x,
+    y,
+    width: defaults.width,
+    depth: defaults.depth,
+    height,
   };
 }
 
-let extensionCounter = 0;
-
-export function newExtensionId(): string {
-  extensionCounter += 1;
-  return `ext-${Date.now().toString(36)}-${extensionCounter.toString(36)}`;
+export function createLayout(): Layout {
+  return {
+    name: 'My home',
+    defaultHeight: DEFAULT_CEILING,
+    spaces: [createSpace('living', 0, 0)],
+    items: [],
+  };
 }
 
 export function clamp(value: number, min: number, max: number): number {

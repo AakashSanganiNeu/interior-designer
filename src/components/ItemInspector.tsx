@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { COLOR_SWATCHES, definitionFor } from '../models/catalog';
-import { EXTENSION_LIMITS, ITEM_LIMITS, ROOM_LIMITS } from '../models/room';
-import type { Room, RoomExtension, RoomItem } from '../models/room';
-import type { ItemPatch } from '../state/roomStore';
-import { formatInches, sharedRange } from '../utils/geometry';
+import { ITEM_LIMITS, SPACE_KINDS, SPACE_LIMITS } from '../models/layout';
+import type { Layout, RoomItem, Space, SpaceKind } from '../models/layout';
+import type { ItemPatch, SpacePatch } from '../state/layoutStore';
+import { areaSqFt, formatInches } from '../utils/geometry';
 
 type Props = {
   item: RoomItem | null;
-  room: Room;
+  layout: Layout;
   onUpdate: (id: string, patch: ItemPatch, merge?: boolean) => void;
   onCheckpoint: () => void;
   onDelete: (id: string) => void;
@@ -18,7 +18,7 @@ type Props = {
 
 export function ItemInspector({
   item,
-  room,
+  layout,
   onUpdate,
   onCheckpoint,
   onDelete,
@@ -29,9 +29,9 @@ export function ItemInspector({
     return (
       <section className="panel inspector" aria-label="Item inspector">
         <header className="panel__header">
-          <h2>Room</h2>
+          <h2>{layout.name || 'Plan'}</h2>
         </header>
-        <RoomStats room={room} />
+        <PlanStats layout={layout} />
         <p className="inspector__empty">Select something in the plan to edit its size, angle and colour.</p>
         <ul className="inspector__tips">
           <li>Arrow keys nudge, ⇧ + arrows nudge further</li>
@@ -42,6 +42,7 @@ export function ItemInspector({
             <kbd>⌘D</kbd> duplicates, <kbd>⌫</kbd> deletes
           </li>
           <li>Drop a lamp, plant or TV on a table to stand it on top</li>
+          <li>Drag a room by its floor; it clicks onto the rooms beside it</li>
         </ul>
       </section>
     );
@@ -49,7 +50,9 @@ export function ItemInspector({
 
   const def = definitionFor(item.type);
   const isWallItem = def.mount === 'wall';
-  const host = item.support ? room.items.find((candidate) => candidate.id === item.support?.hostId) : null;
+  const host = item.support
+    ? layout.items.find((candidate) => candidate.id === item.support?.hostId)
+    : null;
 
   return (
     <section className="panel inspector" aria-label="Item inspector">
@@ -163,15 +166,15 @@ export function ItemInspector({
         <NumberField
           label="Centre X"
           value={item.position.x}
-          min={0}
-          max={room.widthInches}
+          min={-SPACE_LIMITS.maxOffset}
+          max={SPACE_LIMITS.maxOffset}
           onCommit={(x) => onUpdate(item.id, { position: { x } })}
         />
         <NumberField
           label="Centre Y"
           value={item.position.y}
-          min={0}
-          max={room.depthInches}
+          min={-SPACE_LIMITS.maxOffset}
+          max={SPACE_LIMITS.maxOffset}
           onCommit={(y) => onUpdate(item.id, { position: { y } })}
         />
       </div>
@@ -204,7 +207,8 @@ export function ItemInspector({
 
       {isWallItem && (
         <p className="inspector__note">
-          Wall fittings stay glued to the nearest wall — drag towards another wall to move it there.
+          Wall fittings stay glued to the nearest wall, including a wall shared by two rooms. Drag it towards
+        another wall to move it there.
         </p>
       )}
 
@@ -226,231 +230,195 @@ export function ItemInspector({
 }
 
 /** Floor area, how much of it closets and bathrooms take, and what is left. */
-function RoomStats({ room }: { room: Room }) {
-  const sqft = (squareInches: number) => Math.round((squareInches / 144) * 10) / 10;
-  const main = room.widthInches * room.depthInches;
-
-  let closet = 0;
+/** Floor area by room, what the furniture takes up, and what is left. */
+function PlanStats({ layout }: { layout: Layout }) {
+  let total = 0;
+  let storage = 0;
   let bathroom = 0;
-  let attached = 0;
-  let extra = 0;
-  for (const extension of room.extensions) {
-    const area = extension.width * extension.depth;
-    extra += area;
-    if (extension.kind === 'closet') closet += area;
-    else if (extension.kind === 'bathroom') bathroom += area;
-    else attached += area;
+  for (const space of layout.spaces) {
+    const area = space.width * space.depth;
+    total += area;
+    if (space.kind === 'closet') storage += area;
+    else if (space.kind === 'bathroom') bathroom += area;
   }
 
   let furniture = 0;
-  for (const item of room.items) {
+  for (const item of layout.items) {
     const def = definitionFor(item.type);
     if (def.mount === 'wall' || item.support || item.type === 'rug') continue;
-    const area = item.size.width * item.size.depth;
-    if (item.type === 'closet' || item.type === 'wardrobe') closet += area;
-    else furniture += area;
+    furniture += item.size.width * item.size.depth;
   }
 
-  const total = main + extra;
-  const free = Math.max(0, total - furniture - closet - bathroom);
+  const free = Math.max(0, total - furniture);
   const percent = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0);
-  const attachedCount = room.extensions.filter(
-    (extension) => extension.kind !== 'closet' && extension.kind !== 'bathroom',
-  ).length;
+  const doors = layout.items.filter((item) => item.type === 'door').length;
 
   return (
     <dl className="stats">
       <div>
         <dt>Total floor</dt>
         <dd>
-          {sqft(total)} sq ft
+          {areaSqFt(total)} sq ft
           <em>
-            room {formatInches(room.widthInches)} × {formatInches(room.depthInches)}
+            {layout.spaces.length} room{layout.spaces.length === 1 ? '' : 's'} · {doors} door
+            {doors === 1 ? '' : 's'}
           </em>
         </dd>
       </div>
       <div>
-        <dt>Closet space</dt>
+        <dt>Bathrooms</dt>
         <dd>
-          {sqft(closet)} sq ft<em>{percent(closet)}% of the plan</em>
+          {areaSqFt(bathroom)} sq ft<em>{percent(bathroom)}% of the plan</em>
         </dd>
       </div>
       <div>
-        <dt>Bathroom</dt>
+        <dt>Closets</dt>
         <dd>
-          {sqft(bathroom)} sq ft<em>{percent(bathroom)}% of the plan</em>
-        </dd>
-      </div>
-      <div>
-        <dt>Attached rooms</dt>
-        <dd>
-          {sqft(attached)} sq ft
-          <em>
-            {attachedCount} space{attachedCount === 1 ? '' : 's'} · {percent(attached)}% of the plan
-          </em>
+          {areaSqFt(storage)} sq ft<em>{percent(storage)}% of the plan</em>
         </dd>
       </div>
       <div>
         <dt>Furniture</dt>
         <dd>
-          {sqft(furniture)} sq ft<em>{percent(furniture)}% of the plan</em>
+          {areaSqFt(furniture)} sq ft<em>{percent(furniture)}% of the plan</em>
         </dd>
       </div>
       <div>
         <dt>Free floor</dt>
         <dd>
-          {sqft(free)} sq ft<em>{percent(free)}% left to move around</em>
+          {areaSqFt(free)} sq ft<em>{percent(free)}% left to move around</em>
         </dd>
       </div>
     </dl>
   );
 }
 
-/** Editor for a selected extension: where it is, how big, and how it opens. */
-export function ExtensionInspector({
-  extension,
-  room,
+const KIND_LABELS: Record<SpaceKind, string> = {
+  living: 'Living room',
+  bedroom: 'Bedroom',
+  kitchen: 'Kitchen',
+  bathroom: 'Bathroom',
+  closet: 'Closet',
+  hallway: 'Hallway',
+  office: 'Office',
+  other: 'Other room',
+};
+
+export function SpaceInspector({
+  space,
+  layout,
   onUpdate,
   onDelete,
+  onDuplicate,
 }: {
-  extension: RoomExtension;
-  room: Room;
-  onUpdate: (id: string, patch: Partial<Omit<RoomExtension, 'id'>>) => void;
+  space: Space;
+  layout: Layout;
+  onUpdate: (id: string, patch: SpacePatch) => void;
   onDelete: (id: string) => void;
+  onDuplicate: (id: string) => void;
 }) {
-  const span = extension.wall === 'top' || extension.wall === 'bottom' ? room.widthInches : room.depthInches;
-  const area = Math.round(((extension.width * extension.depth) / 144) * 10) / 10;
-  const overlap = sharedRange(room, extension);
-  const shared = Math.max(0, overlap.end - overlap.start);
+  const inside = layout.items.filter(
+    (item) =>
+      !item.support &&
+      item.position.x >= space.x &&
+      item.position.x <= space.x + space.width &&
+      item.position.y >= space.y &&
+      item.position.y <= space.y + space.depth,
+  ).length;
 
   return (
-    <section className="panel inspector" aria-label="Extension inspector">
+    <section className="panel inspector" aria-label="Room inspector">
       <header className="panel__header">
-        <h2>{extension.name}</h2>
-        <span className="inspector__badge">Attached space</span>
+        <h2>{space.name}</h2>
+        <span className="inspector__badge">Room</span>
       </header>
 
       <label className="field">
         <span>Name</span>
         <input
           type="text"
-          value={extension.name}
-          onChange={(event) => onUpdate(extension.id, { name: event.target.value })}
+          value={space.name}
+          onChange={(event) => onUpdate(space.id, { name: event.target.value })}
         />
       </label>
 
       <label className="field">
-        <span>Kind</span>
+        <span>Used as</span>
         <select
-          value={extension.kind}
-          onChange={(event) => onUpdate(extension.id, { kind: event.target.value as RoomExtension['kind'] })}
+          value={space.kind}
+          onChange={(event) => onUpdate(space.id, { kind: event.target.value as SpaceKind })}
         >
-          <option value="room">Room</option>
-          <option value="kitchen">Kitchen</option>
-          <option value="bathroom">Bathroom</option>
-          <option value="closet">Closet</option>
-          <option value="hallway">Hallway</option>
-          <option value="alcove">Alcove</option>
-        </select>
-      </label>
-
-      <label className="field">
-        <span>Attached to</span>
-        <select
-          value={extension.wall}
-          onChange={(event) => onUpdate(extension.id, { wall: event.target.value as RoomExtension['wall'] })}
-        >
-          <option value="top">Top wall</option>
-          <option value="right">Right wall</option>
-          <option value="bottom">Bottom wall</option>
-          <option value="left">Left wall</option>
+          {SPACE_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {KIND_LABELS[kind]}
+            </option>
+          ))}
         </select>
       </label>
 
       <div className="field field--row">
         <NumberField
           label="Width"
-          value={extension.width}
-          min={EXTENSION_LIMITS.minWidth}
-          max={EXTENSION_LIMITS.maxWidth}
-          onCommit={(width) => onUpdate(extension.id, { width })}
+          value={space.width}
+          min={SPACE_LIMITS.minSide}
+          max={SPACE_LIMITS.maxSide}
+          onCommit={(width) => onUpdate(space.id, { width })}
         />
         <NumberField
           label="Depth"
-          value={extension.depth}
-          min={EXTENSION_LIMITS.minDepth}
-          max={EXTENSION_LIMITS.maxDepth}
-          onCommit={(depth) => onUpdate(extension.id, { depth })}
+          value={space.depth}
+          min={SPACE_LIMITS.minSide}
+          max={SPACE_LIMITS.maxSide}
+          onCommit={(depth) => onUpdate(space.id, { depth })}
         />
-        <NumberField
-          label="Along wall"
-          value={extension.along}
-          min={Math.min(0, EXTENSION_LIMITS.minShared - extension.width)}
-          max={Math.max(0, span - Math.min(EXTENSION_LIMITS.minShared, extension.width))}
-          onCommit={(along) => onUpdate(extension.id, { along })}
-        />
-      </div>
-
-      <label className="field">
-        <span>Opening</span>
-        <select
-          value={extension.doorStyle}
-          onChange={(event) =>
-            onUpdate(extension.id, { doorStyle: event.target.value as RoomExtension['doorStyle'] })
-          }
-        >
-          <option value="open">Open, no door</option>
-          <option value="hinged">Hinged door</option>
-          <option value="bifold">Bifold doors (fold in half)</option>
-          <option value="sliding">Sliding doors</option>
-        </select>
-      </label>
-
-      <div className="field field--row">
-        <NumberField
-          label="Opening width"
-          value={extension.openingWidth}
-          min={0}
-          max={Math.max(0, shared)}
-          onCommit={(openingWidth) => onUpdate(extension.id, { openingWidth })}
-        />
-      </div>
-
-      <div className="field field--row">
         <NumberField
           label="Ceiling"
-          value={extension.heightInches ?? room.heightInches}
-          min={ROOM_LIMITS.minHeight}
-          max={ROOM_LIMITS.maxHeight}
-          disabled={extension.heightInches === null}
-          onCommit={(heightInches) => onUpdate(extension.id, { heightInches })}
+          value={space.height}
+          min={SPACE_LIMITS.minHeight}
+          max={SPACE_LIMITS.maxHeight}
+          onCommit={(height) => onUpdate(space.id, { height })}
         />
-        <label className="toggle inspector__toggle">
-          <input
-            type="checkbox"
-            checked={extension.heightInches === null}
-            onChange={(event) =>
-              onUpdate(extension.id, { heightInches: event.target.checked ? null : room.heightInches })
-            }
-          />
-          Same as room
-        </label>
+      </div>
+
+      <div className="field field--row">
+        <NumberField
+          label="Left edge"
+          value={space.x}
+          min={-SPACE_LIMITS.maxOffset}
+          max={SPACE_LIMITS.maxOffset}
+          onCommit={(x) => onUpdate(space.id, { x })}
+        />
+        <NumberField
+          label="Top edge"
+          value={space.y}
+          min={-SPACE_LIMITS.maxOffset}
+          max={SPACE_LIMITS.maxOffset}
+          onCommit={(y) => onUpdate(space.id, { y })}
+        />
       </div>
 
       <p className="inspector__note">
-        Drag its floor in the plan to slide it along the wall, and drop furniture straight into it. It may be
-        wider than the wall it hangs off — {formatInches(shared)} of wall is shared right now, which is where
-        the doorway sits.
+        Drag the floor to move the room; it clicks onto its neighbours a wall's thickness away so the two share
+        that wall. Drop a door from the palette onto any wall to join two rooms up.
       </p>
 
       <div className="inspector__footprint">
-        {formatInches(extension.width)} × {formatInches(extension.depth)} · {area} sq ft · ceiling{' '}
-        {formatInches(extension.heightInches ?? room.heightInches)}
+        {formatInches(space.width)} × {formatInches(space.depth)} · {areaSqFt(space.width * space.depth)} sq ft ·
+        ceiling {formatInches(space.height)} · {inside} item{inside === 1 ? '' : 's'} inside
       </div>
 
       <div className="inspector__actions">
-        <button type="button" className="danger" onClick={() => onDelete(extension.id)}>
-          Remove extension
+        <button type="button" onClick={() => onDuplicate(space.id)}>
+          Duplicate
+        </button>
+        <button
+          type="button"
+          className="danger"
+          disabled={layout.spaces.length <= 1}
+          title={layout.spaces.length <= 1 ? 'A plan needs at least one room' : 'Delete this room and what is in it'}
+          onClick={() => onDelete(space.id)}
+        >
+          Delete room
         </button>
       </div>
     </section>

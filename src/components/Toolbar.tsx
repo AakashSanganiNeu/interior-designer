@@ -1,6 +1,6 @@
 import { useRef } from 'react';
-import { ROOM_LIMITS, clamp } from '../models/room';
-import type { Room } from '../models/room';
+import { SPACE_LIMITS, clamp } from '../models/layout';
+import type { Layout } from '../models/layout';
 import { describeEdited } from '../state/plans';
 import type { Plan } from '../state/plans';
 import { SNAP_STEPS } from '../state/settings';
@@ -8,20 +8,22 @@ import type { EditorSettings, ViewMode } from '../state/settings';
 import type { ThemeMode } from '../styles/theme';
 
 type Props = {
-  room: Room;
+  layout: Layout;
   settings: EditorSettings;
   viewMode: ViewMode;
   canUndo: boolean;
   canRedo: boolean;
   itemCount: number;
+  spaceCount: number;
   collisionCount: number;
+  overlapCount: number;
   plans: Plan[];
   activePlanId: string;
   onSelectPlan: (id: string) => void;
   onNewPlan: () => void;
   onDuplicatePlan: () => void;
   onDeletePlan: () => void;
-  onRoomChange: (patch: Partial<Pick<Room, 'name' | 'widthInches' | 'depthInches' | 'heightInches'>>) => void;
+  onLayoutChange: (patch: Partial<Pick<Layout, 'name' | 'defaultHeight'>>) => void;
   onSettingsChange: (patch: Partial<EditorSettings>) => void;
   onViewModeChange: (mode: ViewMode) => void;
   onUndo: () => void;
@@ -33,20 +35,22 @@ type Props = {
 };
 
 export function Toolbar({
-  room,
+  layout,
   settings,
   viewMode,
   canUndo,
   canRedo,
   itemCount,
+  spaceCount,
   collisionCount,
+  overlapCount,
   plans,
   activePlanId,
   onSelectPlan,
   onNewPlan,
   onDuplicatePlan,
   onDeletePlan,
-  onRoomChange,
+  onLayoutChange,
   onSettingsChange,
   onViewModeChange,
   onUndo,
@@ -68,9 +72,9 @@ export function Toolbar({
           <input
             className="toolbar__name"
             type="text"
-            value={room.name}
+            value={layout.name}
             aria-label="Plan name"
-            onChange={(event) => onRoomChange({ name: event.target.value })}
+            onChange={(event) => onLayoutChange({ name: event.target.value })}
           />
         </div>
 
@@ -83,7 +87,7 @@ export function Toolbar({
           >
             {plans.map((plan) => (
               <option key={plan.id} value={plan.id}>
-                {plan.name} · {plan.room.items.length} items · {describeEdited(plan.updatedAt)}
+                {plan.name} · {plan.layout.spaces.length} rooms · {describeEdited(plan.updatedAt)}
               </option>
             ))}
           </select>
@@ -144,29 +148,20 @@ export function Toolbar({
         </div>
 
         <div className="toolbar__status">
-          {itemCount} item{itemCount === 1 ? '' : 's'}
-          {collisionCount > 0 && <span className="toolbar__warn">· {collisionCount} overlapping</span>}
+          {spaceCount} room{spaceCount === 1 ? '' : 's'} · {itemCount} item{itemCount === 1 ? '' : 's'}
+          {overlapCount > 0 && <span className="toolbar__warn">· {overlapCount} rooms overlap</span>}
+          {collisionCount > 0 && <span className="toolbar__warn">· {collisionCount} clashing</span>}
         </div>
       </div>
 
       <div className="toolbar__row">
-        <div className="toolbar__group" role="group" aria-label="Room size">
+        <div className="toolbar__group" role="group" aria-label="New rooms">
           <FeetInches
-            label="Width"
-            value={room.widthInches}
-            onChange={(widthInches) => onRoomChange({ widthInches })}
-          />
-          <FeetInches
-            label="Depth"
-            value={room.depthInches}
-            onChange={(depthInches) => onRoomChange({ depthInches })}
-          />
-          <FeetInches
-            label="Ceiling"
-            value={room.heightInches}
-            min={ROOM_LIMITS.minHeight}
-            max={ROOM_LIMITS.maxHeight}
-            onChange={(heightInches) => onRoomChange({ heightInches })}
+            label="New room ceiling"
+            value={layout.defaultHeight}
+            min={SPACE_LIMITS.minHeight}
+            max={SPACE_LIMITS.maxHeight}
+            onChange={(defaultHeight) => onLayoutChange({ defaultHeight })}
           />
         </div>
 
@@ -256,8 +251,8 @@ export function Toolbar({
 function FeetInches({
   label,
   value,
-  min = ROOM_LIMITS.minSide,
-  max = ROOM_LIMITS.maxSide,
+  min = SPACE_LIMITS.minSide,
+  max = SPACE_LIMITS.maxSide,
   onChange,
 }: {
   label: string;

@@ -1,5 +1,5 @@
 import { definitionFor } from '../models/catalog';
-import type { RoomItem } from '../models/room';
+import type { RoomItem } from '../models/layout';
 import { darken, lighten } from '../utils/color';
 import { PLAN_PALETTES } from '../styles/theme';
 import type { PlanPalette } from '../styles/theme';
@@ -354,8 +354,19 @@ export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomI
       const s = inward ? 1 : -1;
       // The doorway itself reads as a gap in the wall, so it takes the floor colour.
       const gap = (
-        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={palette.floor.room} stroke={edge} strokeWidth={0.4} />
+        <rect x={-w / 2} y={-d / 2} width={w} height={d} fill={palette.gap} stroke={edge} strokeWidth={0.4} />
       );
+
+      // An open doorway is just a gap with its jambs.
+      if (style === 'open') {
+        return (
+          <>
+            {gap}
+            <line x1={-w / 2} y1={-d / 2} x2={-w / 2} y2={d / 2} stroke={edge} strokeWidth={0.7} />
+            <line x1={w / 2} y1={-d / 2} x2={w / 2} y2={d / 2} stroke={edge} strokeWidth={0.7} />
+          </>
+        );
+      }
 
       if (style === 'sliding') {
         return (

@@ -7,8 +7,16 @@
 export type ThemeName = 'light' | 'dark';
 export type ThemeMode = ThemeName | 'system';
 
-/** Every kind of floor a region can have, plus the room itself. */
-export type FloorKind = 'room' | 'closet' | 'bathroom' | 'kitchen' | 'hallway' | 'alcove';
+/** Floors are tinted by what the room is for. */
+export type FloorKind =
+  | 'living'
+  | 'bedroom'
+  | 'kitchen'
+  | 'bathroom'
+  | 'closet'
+  | 'hallway'
+  | 'office'
+  | 'other';
 
 export type PlanPalette = {
   floor: Record<FloorKind, string>;
@@ -29,6 +37,7 @@ export type PlanPalette = {
   labelInkMuted: string;
   doorLeaf: string;
   doorLine: string;
+  gap: string;
   /** Backdrop behind the sheet, matching the pane's own background. */
   paper: string;
 };
@@ -58,12 +67,14 @@ export type ScenePalette = {
 
 const LIGHT_PLAN: PlanPalette = {
   floor: {
-    room: '#fbfaf7',
-    closet: '#f4f1ea',
-    bathroom: '#eef4f6',
+    living: '#fbfaf7',
+    bedroom: '#faf7f2',
     kitchen: '#f2f4f1',
+    bathroom: '#eef4f6',
+    closet: '#f4f1ea',
     hallway: '#f8f7f4',
-    alcove: '#f7f6f2',
+    office: '#f7f8fa',
+    other: '#f9f8f5',
   },
   wall: '#b9bfd0',
   gridMinor: '#e6e3dc',
@@ -80,17 +91,21 @@ const LIGHT_PLAN: PlanPalette = {
   labelInkMuted: '#6b7386',
   doorLeaf: '#d7dbe4',
   doorLine: '#9aa1b4',
+  /** Fill for the gap a doorway leaves in a wall. */
+  gap: '#fbfaf7',
   paper: '#eceef4',
 };
 
 const DARK_PLAN: PlanPalette = {
   floor: {
-    room: '#262b35',
-    closet: '#2b3038',
-    bathroom: '#243038',
+    living: '#262b35',
+    bedroom: '#2a2a33',
     kitchen: '#262f30',
+    bathroom: '#243038',
+    closet: '#2b3038',
     hallway: '#2a2e37',
-    alcove: '#2c3039',
+    office: '#252b36',
+    other: '#2a2f38',
   },
   wall: '#5a6274',
   gridMinor: '#2f3540',
@@ -107,6 +122,7 @@ const DARK_PLAN: PlanPalette = {
   labelInkMuted: '#98a1b5',
   doorLeaf: '#3d4453',
   doorLine: '#6f7789',
+  gap: '#262b35',
   paper: '#171a20',
 };
 
@@ -116,12 +132,14 @@ const LIGHT_SCENE: ScenePalette = {
   wall: '#e3e0d7',
   ceiling: '#ebe9e3',
   floor: {
-    room: '#c3ae92',
-    closet: '#bcab93',
-    bathroom: '#b9c6cc',
+    living: '#c3ae92',
+    bedroom: '#c6b096',
     kitchen: '#c2c6bd',
+    bathroom: '#b9c6cc',
+    closet: '#bcab93',
     hallway: '#c6b79f',
-    alcove: '#c5b49b',
+    office: '#bfb49d',
+    other: '#c5b49b',
   },
   fogNear: 4.5,
   fogFar: 16,
@@ -144,12 +162,14 @@ const DARK_SCENE: ScenePalette = {
   wall: '#3a3f4a',
   ceiling: '#2c313a',
   floor: {
-    room: '#4a3f33',
-    closet: '#463d33',
-    bathroom: '#333d44',
+    living: '#4a3f33',
+    bedroom: '#4b3e30',
     kitchen: '#3a3f3c',
+    bathroom: '#333d44',
+    closet: '#463d33',
     hallway: '#443a30',
-    alcove: '#443b31',
+    office: '#3f3a33',
+    other: '#443b31',
   },
   fogNear: 2.8,
   fogFar: 9,
