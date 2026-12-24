@@ -13,11 +13,11 @@ Then open http://localhost:5173.
 
 ## Using it
 
-- **Bedroom · Recommended** opens on first use. The plan shows the 60″ desk between two
+- **Bedroom · Recommended** opens every time you start or reload the app. The plan shows the 60″ desk between two
   speaker stands, the piano at the window and the bed along the entry wall. Choose **All
   rooms** to include the bathroom and closet in the view. Exports always include all rooms.
-  The planner reopens your last saved plan on later visits. Use **Duplicate** to try changes
-  in a separate copy.
+  Your edits are saved for each plan. Use **Open plan** to return to another layout or
+  **Duplicate** to try changes in a separate copy.
 
 - **Rooms** — pick a kind from **Add a room** in the palette (living room, bedroom, kitchen,
   bathroom, closet, hallway, office, or a generic room you can rename). The new room appears

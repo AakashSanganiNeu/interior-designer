@@ -24,10 +24,20 @@ try {
   const fresh = loadLibrary();
   assert.deepEqual(activePlan(fresh).layout, bedroomLayout('recommended'));
   activePlan(fresh).layout.items[0].label = 'Saved edit';
-  saveLibrary(openBedroom(fresh, 'walkthrough'));
+  const other = openBedroom(fresh, 'walkthrough');
+  activePlan(other).layout.items[0].label = 'Other edit';
+  saveLibrary(other);
   const reopened = loadLibrary();
-  assert.equal(activePlan(reopened).id, 'bedroom-walkthrough');
-  assert.equal(activePlan(openBedroom(reopened, 'recommended')).layout.items[0].label, 'Saved edit');
+  assert.equal(activePlan(reopened).id, 'bedroom-recommended');
+  assert.equal(activePlan(reopened).layout.items[0].label, 'Saved edit');
+  assert.equal(reopened.plans.length, other.plans.length);
+  assert.equal(activePlan(openBedroom(reopened, 'walkthrough')).layout.items[0].label, 'Other edit');
+  // Older libraries may have no recommended plan yet.
+  saveLibrary({ activeId: other.activeId, plans: [activePlan(other)] });
+  const upgraded = loadLibrary();
+  assert.equal(activePlan(upgraded).id, 'bedroom-recommended');
+  assert.equal(upgraded.plans.length, 2);
+  assert.equal(activePlan(openBedroom(upgraded, 'walkthrough')).layout.items[0].label, 'Other edit');
   delete globalThis.localStorage;
 
   const original = bedroomLayout('original');

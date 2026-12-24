@@ -46,20 +46,17 @@ export function activePlan(library: PlanLibrary): Plan {
   return library.plans.find((plan) => plan.id === library.activeId) ?? library.plans[0];
 }
 
-/**
- * Loads the saved plans, upgrading a layout saved by the earlier single-plan
- * version, and opening the standard bedroom on a first visit.
- */
+/** Start every session in the recommended bedroom, keeping all saved edits. */
 export function loadLibrary(): PlanLibrary {
   const stored = readLibrary();
-  if (stored && stored.plans.length > 0) return stored;
+  if (stored) return openBedroom(stored, standardBedroom);
 
   const legacy = readLegacyLayout();
   const plan = legacy
     ? makePlan(legacy.name || 'My home', legacy)
     : makePlan('Apartment', createSampleLayout());
   const library: PlanLibrary = { activeId: plan.id, plans: [plan] };
-  const initial = legacy ? library : openBedroom(library, standardBedroom);
+  const initial = openBedroom(library, standardBedroom);
   saveLibrary(initial);
   return initial;
 }
