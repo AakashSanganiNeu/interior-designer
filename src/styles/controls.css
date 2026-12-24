@@ -22,7 +22,7 @@
 }
 
 .toolbar__plans {
-  max-width: 280px;
+  width: 220px;
   font-weight: 550;
 }
 
@@ -515,4 +515,76 @@ input[type='range'] {
   padding: 4px 7px;
   font-size: 13px;
   line-height: 1.15;
+}
+
+.studio {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.studio__listen {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+
+.studio__listen .toggle {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.studio p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+.studio__row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  border: 0;
+  padding: 5px 3px;
+  text-align: left;
+  background: transparent;
+}
+
+.studio__row:hover {
+  background: var(--surface-soft);
+}
+
+.studio__row i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 8px;
+  border: 1px solid rgb(127 127 127 / 32%);
+}
+
+.studio__row small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.studio__notes details {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.studio__notes summary {
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.studio__positions span {
+  align-self: center;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.studio__positions button {
+  padding: 4px 7px;
 }

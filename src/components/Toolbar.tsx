@@ -1,4 +1,6 @@
 import { useRef } from 'react';
+import { bedroomOptions, standardBedroom } from '../models/bedroom';
+import type { BedroomOption } from '../models/bedroom';
 import { SPACE_LIMITS, clamp } from '../models/layout';
 import type { Layout } from '../models/layout';
 import { describeEdited } from '../state/plans';
@@ -20,6 +22,10 @@ type Props = {
   plans: Plan[];
   activePlanId: string;
   onSelectPlan: (id: string) => void;
+  chairControls: React.ReactNode;
+  onBedroom: (option: BedroomOption) => void;
+  bedroomOnly: boolean;
+  onBedroomOnly: (enabled: boolean) => void;
   onNewPlan: () => void;
   onDuplicatePlan: () => void;
   onDeletePlan: () => void;
@@ -47,6 +53,10 @@ export function Toolbar({
   plans,
   activePlanId,
   onSelectPlan,
+  chairControls,
+  onBedroom,
+  bedroomOnly,
+  onBedroomOnly,
   onNewPlan,
   onDuplicatePlan,
   onDeletePlan,
@@ -60,6 +70,12 @@ export function Toolbar({
   onLoadSample,
   onClearItems,
 }: Props) {
+  const options = Object.keys(bedroomOptions) as BedroomOption[];
+  const bedroomOption = (key: BedroomOption) => {
+    const id = 'bedroom-' + key;
+    return <option key={id} value={id}>{plans.find(plan => plan.id === id)?.name ?? bedroomOptions[key]}</option>;
+  };
+  const otherPlans = plans.filter(plan => !options.some(key => plan.id === 'bedroom-' + key));
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   return (
@@ -83,13 +99,28 @@ export function Toolbar({
             className="toolbar__plans"
             aria-label="Open plan"
             value={activePlanId}
-            onChange={(event) => onSelectPlan(event.target.value)}
+            onChange={(event) => {
+              const id = event.target.value;
+              const option = options.find(key => id === 'bedroom-' + key);
+              if (option) onBedroom(option);
+              else onSelectPlan(id);
+            }}
           >
-            {plans.map((plan) => (
-              <option key={plan.id} value={plan.id}>
-                {plan.name} · {plan.layout.spaces.length} rooms · {describeEdited(plan.updatedAt)}
-              </option>
-            ))}
+            <optgroup label="Recommended layout">
+              {bedroomOption(standardBedroom)}
+            </optgroup>
+            <optgroup label="Other bedroom layouts">
+              {options.filter(key => key !== standardBedroom).map(bedroomOption)}
+            </optgroup>
+            {otherPlans.length > 0 && (
+              <optgroup label="Saved plans">
+                {otherPlans.map(plan => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name} · {plan.layout.spaces.length} rooms · {describeEdited(plan.updatedAt)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <button type="button" onClick={onNewPlan} title="Start a new, empty plan">
             + New plan
@@ -109,6 +140,13 @@ export function Toolbar({
         </div>
 
         <div className="toolbar__group" role="group" aria-label="View">
+          {layout.spaces.length > 1 && layout.spaces.some(room => room.kind === 'bedroom') && (
+            <select aria-label="Rooms in view" value={bedroomOnly ? 'bedroom' : 'all'}
+              onChange={event => onBedroomOnly(event.target.value === 'bedroom')}>
+              <option value="bedroom">Bedroom only</option>
+              <option value="all">All rooms</option>
+            </select>
+          )}
           <div className="segmented">
             {(['2d', 'split', '3d'] as ViewMode[]).map((mode) => (
               <button
@@ -147,6 +185,7 @@ export function Toolbar({
           </div>
         </div>
 
+        {chairControls}
         <div className="toolbar__status">
           {spaceCount} room{spaceCount === 1 ? '' : 's'} · {itemCount} item{itemCount === 1 ? '' : 's'}
           {overlapCount > 0 && <span className="toolbar__warn">· {overlapCount} rooms overlap</span>}
@@ -240,7 +279,7 @@ export function Toolbar({
             Sample
           </button>
           <button type="button" className="danger" disabled={itemCount === 0} onClick={() => onClearItems()}>
-            Clear
+            {bedroomOnly ? 'Clear all rooms' : 'Clear'}
           </button>
         </div>
       </div>

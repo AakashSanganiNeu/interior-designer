@@ -1,5 +1,7 @@
 import { createLayout } from '../models/layout';
 import type { Layout } from '../models/layout';
+import { bedroomLayout, bedroomOptions, standardBedroom } from '../models/bedroom';
+import type { BedroomOption } from '../models/bedroom';
 import { createSampleLayout } from '../models/sample';
 import { LEGACY_ROOM_KEY, deserializeLayout } from '../utils/serialization';
 
@@ -46,7 +48,7 @@ export function activePlan(library: PlanLibrary): Plan {
 
 /**
  * Loads the saved plans, upgrading a layout saved by the earlier single-plan
- * version, and falling back to a furnished sample on a first visit.
+ * version, and opening the standard bedroom on a first visit.
  */
 export function loadLibrary(): PlanLibrary {
   const stored = readLibrary();
@@ -57,8 +59,9 @@ export function loadLibrary(): PlanLibrary {
     ? makePlan(legacy.name || 'My home', legacy)
     : makePlan('Apartment', createSampleLayout());
   const library: PlanLibrary = { activeId: plan.id, plans: [plan] };
-  saveLibrary(library);
-  return library;
+  const initial = legacy ? library : openBedroom(library, standardBedroom);
+  saveLibrary(initial);
+  return initial;
 }
 
 function readLibrary(): PlanLibrary | null {
@@ -169,4 +172,12 @@ export function describeEdited(iso: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.round(hours / 24);
   return days < 30 ? `${days}d ago` : new Date(iso).toLocaleDateString();
+}
+
+/** Materialize each preset once, then reopen its editable copy on subsequent visits. */
+export function openBedroom(library: PlanLibrary, option: BedroomOption): PlanLibrary {
+  const id = 'bedroom-' + option;
+  if (library.plans.some(plan => plan.id === id)) return { ...library, activeId: id };
+  const plan = makePlan(uniquePlanName(library.plans, bedroomOptions[option]), bedroomLayout(option));
+  return addPlan(library, { ...plan, id });
 }

@@ -2,7 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ItemInspector, SpaceInspector } from './components/ItemInspector';
 import { ItemPalette } from './components/ItemPalette';
 import { PlanEditor2D } from './components/PlanEditor2D';
+import { ChairControls, StudioGuide } from './components/StudioGuide';
 import { Toolbar } from './components/Toolbar';
+import { bedroomView, hasBedroomPreset } from './models/bedroom';
 import { definitionFor } from './models/catalog';
 import type { ItemVariant } from './models/catalog';
 import { createLayout } from './models/layout';
@@ -14,6 +16,7 @@ import {
   duplicatePlan,
   loadLibrary,
   makePlan,
+  openBedroom,
   removePlan,
   saveLibrary,
   uniquePlanName,
@@ -42,7 +45,16 @@ export default function App() {
   );
   const { layout, selectedId } = state;
   const [settings, setSettings] = useState<EditorSettings>(loadSettings);
-  const [viewMode, setViewMode] = useState<ViewMode>('split');
+  const [viewMode, setViewMode] = useState<ViewMode>(hasBedroomPreset(layout) ? '2d' : 'split');
+  const [guides, setGuides] = useState(true);
+  const [focusBedroom, setFocusBedroom] = useState(() => hasBedroomPreset(layout));
+  const bedroomOnly = focusBedroom && layout.spaces.length > 1 && layout.spaces.some(room => room.kind === 'bedroom');
+  const visible = useMemo(() => bedroomOnly ? bedroomView(layout) : layout, [bedroomOnly, layout]);
+  const changeFocus = (enabled: boolean) => {
+    actions.select(null);
+    actions.selectSpace(null);
+    setFocusBedroom(enabled);
+  };
   const [paintColor, setPaintColor] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const noticeTimer = useRef<number | null>(null);
@@ -88,14 +100,17 @@ export default function App() {
       const next = mutate(withActiveLayout(library, layout));
       saveLibrary(next);
       setLibrary(next);
-      actions.hydrate(activePlan(next).layout);
+      const target = activePlan(next).layout;
+      actions.hydrate(target);
+      setFocusBedroom(hasBedroomPreset(target));
+      if (hasBedroomPreset(target) && !hasBedroomPreset(layout)) setViewMode('2d');
       if (message) showNotice('info', message);
     },
     [actions, library, layout, showNotice],
   );
 
-  const collisions = useMemo(() => collidingItemIds(layout), [layout]);
-  const overlaps = useMemo(() => overlappingSpaceIds(layout), [layout]);
+  const collisions = useMemo(() => collidingItemIds(visible), [visible]);
+  const overlaps = useMemo(() => overlappingSpaceIds(visible), [visible]);
 
   const addItem = useCallback(
     (type: RoomItemType, variant?: ItemVariant, position?: Vec2, hostId?: string | null) => {
@@ -200,6 +215,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [actions, selectedId, state.selectedSpaceId, settings.snap, settings.step]);
 
+  const studio = hasBedroomPreset(layout) && layout.items.some(item => item.id.startsWith('studio-'));
   const showPlan = viewMode !== '3d';
   const show3d = viewMode !== '2d';
 
@@ -211,8 +227,14 @@ export default function App() {
         viewMode={viewMode}
         canUndo={canUndo}
         canRedo={canRedo}
-        itemCount={layout.items.length}
-        spaceCount={layout.spaces.length}
+        itemCount={visible.items.length}
+        spaceCount={visible.spaces.length}
+        bedroomOnly={bedroomOnly}
+        chairControls={studio && (
+          <ChairControls layout={layout} onMove={(id, position, rotation) => actions.updateItem(id, { position, rotation })} />
+        )}
+        onBedroomOnly={changeFocus}
+        onBedroom={option => switchPlan(saved => openBedroom(saved, option))}
         collisionCount={collisions.size}
         overlapCount={overlaps.size}
         plans={library.plans}
@@ -241,26 +263,37 @@ export default function App() {
         onExport={() => downloadLayout(layout)}
         onImport={handleImport}
         onLoadSample={() => {
-          actions.hydrate(createSampleLayout());
-          showNotice('info', 'Loaded the sample apartment.');
+          switchPlan(
+            saved => addPlan(saved, makePlan(uniquePlanName(saved.plans, 'Apartment'), createSampleLayout())),
+            'Opened the sample apartment as a new plan.',
+          );
         }}
-        onClearItems={() => actions.clearItems()}
+        onClearItems={() => {
+          if (!bedroomOnly || window.confirm('Remove all items, including items in hidden rooms?')) actions.clearItems();
+        }}
       />
 
       <main className={`workspace workspace--${viewMode}`}>
         <ItemPalette
-          onAdd={(type, variant) => addItem(type, variant)}
-          onAddSpace={actions.addSpace}
+          onAdd={(type, variant) => {
+            const room = visible.spaces[0];
+            addItem(type, variant, { x: room.x + room.width / 2, y: room.y + room.depth / 2 });
+          }}
+          onAddSpace={kind => {
+            setFocusBedroom(false);
+            actions.addSpace(kind);
+          }}
           paintColor={paintColor}
           onPaintColorChange={setPaintColor}
         />
 
-        <div className="stage">
+        <div className="stage" key={library.activeId + String(bedroomOnly)}>
           {showPlan && (
             <PlanEditor2D
-              layout={layout}
+              layout={visible}
               selectedId={selectedId}
               selectedSpaceId={state.selectedSpaceId}
+              studioGuides={studio && guides}
               settings={settings}
               palette={palette}
               onSelect={actions.select}
@@ -277,7 +310,7 @@ export default function App() {
           {show3d && (
             <Suspense fallback={<div className="viewer3d viewer3d--loading">Preparing the 3D view…</div>}>
               <PlanViewer3D
-                layout={layout}
+                layout={visible}
                 selectedId={selectedId}
                 onSelect={actions.select}
                 theme={theme}
@@ -287,18 +320,30 @@ export default function App() {
           )}
         </div>
 
-        {selectedSpace ? (
+        {studio && !selectedItem && !selectedSpace ? (
+          <StudioGuide
+            layout={layout}
+            onSelect={actions.select}
+            guides={guides}
+            onGuides={setGuides}
+          />
+        ) : selectedSpace ? (
           <SpaceInspector
             space={selectedSpace}
+            onClose={() => actions.selectSpace(null)}
             layout={layout}
             onUpdate={actions.updateSpace}
             onDelete={actions.deleteSpace}
-            onDuplicate={actions.duplicateSpace}
+            onDuplicate={id => {
+              setFocusBedroom(false);
+              actions.duplicateSpace(id);
+            }}
           />
         ) : (
           <ItemInspector
             item={selectedItem}
-            layout={layout}
+            layout={visible}
+            onClose={() => actions.select(null)}
             onUpdate={actions.updateItem}
             onCheckpoint={actions.checkpoint}
             onDelete={actions.deleteItem}

@@ -15,6 +15,7 @@ export type ItemCategory =
   | 'Surfaces'
   | 'Storage'
   | 'Decor'
+  | 'Studio'
   | 'Music'
   | 'Bathroom'
   | 'Tabletop'
@@ -310,6 +311,56 @@ export const CATALOG: Record<RoomItemType, ItemDefinition> = {
   },
 
   // ── Music ─────────────────────────────────────────────────────────────────
+  speakerStand: {
+    type: 'speakerStand', label: 'Speaker stand', category: 'Studio', icon: '🔊',
+    shape: 'rect', mount: 'floor', surface: true,
+    defaultSize: size(14, 14, 36), defaultColor: '#585e67',
+  },
+  studioMonitor: {
+    type: 'studioMonitor', label: 'Kali LP-6 V2', category: 'Studio', icon: '🔊',
+    shape: 'rect', mount: 'floor', stackable: true,
+    defaultSize: size(8.75, 10.25, 14.125), defaultColor: '#303642',
+  },
+  subwoofer: {
+    type: 'subwoofer', label: 'Kali WS-6.2', category: 'Studio', icon: '🔈',
+    shape: 'rect', mount: 'floor',
+    defaultSize: size(12.2, 11, 14.5), defaultColor: '#363943',
+  },
+  audioInterface: {
+    type: 'audioInterface', label: 'SSL 12 interface', category: 'Studio', icon: '🎛️',
+    shape: 'rect', mount: 'floor', stackable: true,
+    defaultSize: size(11.3, 6.1, 2.31), defaultColor: '#424853',
+  },
+  studioMic: {
+    type: 'studioMic', label: 'Mic with stand', category: 'Studio', icon: '🎙️',
+    shape: 'round', mount: 'floor', lockAspect: true, stackable: true,
+    defaultSize: size(8, 8, 18), defaultColor: '#9c9da3',
+  },
+  wirelessReceiver: {
+    type: 'wirelessReceiver', label: 'Shure GLXD4+', category: 'Studio', icon: '📡',
+    shape: 'rect', mount: 'floor', stackable: true,
+    defaultSize: size(7.2, 4.8, 7.3), defaultColor: '#384550',
+  },
+  handheldMic: {
+    type: 'handheldMic', label: 'Wireless mic', category: 'Studio', icon: '🎤',
+    shape: 'rect', mount: 'floor', stackable: true,
+    defaultSize: size(9.7, 2.2, 2.2), defaultColor: '#4a505b',
+  },
+  projector: {
+    type: 'projector', label: 'Portable projector', category: 'Studio', icon: '📽️',
+    shape: 'rect', mount: 'floor', stackable: true,
+    defaultSize: size(5.12, 7.54, 8.31), defaultColor: '#e3ded3',
+  },
+  pianoBench: {
+    type: 'pianoBench',
+    label: 'Piano bench',
+    category: 'Music',
+    icon: '🎹',
+    shape: 'rect',
+    mount: 'floor',
+    defaultSize: size(20.4, 12, 19.5),
+    defaultColor: '#454955',
+  },
   piano: {
     type: 'piano',
     surface: true,
@@ -567,6 +618,17 @@ export const CATALOG: Record<RoomItemType, ItemDefinition> = {
     defaultColor: '#3a3e45',
   },
 
+  pillar: {
+    type: 'pillar',
+    label: 'Pillar',
+    category: 'Architecture',
+    icon: '▧',
+    shape: 'rect',
+    mount: 'floor',
+    defaultSize: size(12, 12, 96),
+    defaultColor: '#8994a7',
+  },
+
   // ── Fixed to a wall ───────────────────────────────────────────────────────
   door: {
     type: 'door',
@@ -731,6 +793,7 @@ export const CATEGORY_ORDER: ItemCategory[] = [
   'Surfaces',
   'Storage',
   'Decor',
+  'Studio',
   'Music',
   'Bathroom',
   'Tabletop',

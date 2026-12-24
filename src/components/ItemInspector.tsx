@@ -7,6 +7,7 @@ import { areaSqFt, formatInches } from '../utils/geometry';
 
 type Props = {
   item: RoomItem | null;
+  onClose: () => void;
   layout: Layout;
   onUpdate: (id: string, patch: ItemPatch, merge?: boolean) => void;
   onCheckpoint: () => void;
@@ -24,6 +25,7 @@ export function ItemInspector({
   onDelete,
   onDuplicate,
   onPlaceOnFloor,
+  onClose,
 }: Props) {
   if (!item) {
     return (
@@ -59,6 +61,7 @@ export function ItemInspector({
       <header className="panel__header">
         <h2>{def.label}</h2>
         <span className="inspector__badge">{def.category}</span>
+        <button type="button" aria-label="Close item inspector" onClick={onClose}>×</button>
       </header>
 
       <label className="field">
@@ -305,12 +308,14 @@ const KIND_LABELS: Record<SpaceKind, string> = {
 };
 
 export function SpaceInspector({
+  onClose,
   space,
   layout,
   onUpdate,
   onDelete,
   onDuplicate,
 }: {
+  onClose: () => void;
   space: Space;
   layout: Layout;
   onUpdate: (id: string, patch: SpacePatch) => void;
@@ -331,6 +336,7 @@ export function SpaceInspector({
       <header className="panel__header">
         <h2>{space.name}</h2>
         <span className="inspector__badge">Room</span>
+        <button type="button" aria-label="Close room inspector" onClick={onClose}>×</button>
       </header>
 
       <label className="field">

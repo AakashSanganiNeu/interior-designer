@@ -14,6 +14,7 @@ export type RoomItemType =
   | 'sofa'
   | 'armchair'
   | 'chair'
+  | 'pianoBench'
   // Surfaces
   | 'desk'
   | 'table'
@@ -31,6 +32,14 @@ export type RoomItemType =
   | 'lamp'
   | 'floorSpeaker'
   // Music
+  | 'speakerStand'
+  | 'studioMonitor'
+  | 'subwoofer'
+  | 'audioInterface'
+  | 'studioMic'
+  | 'wirelessReceiver'
+  | 'handheldMic'
+  | 'projector'
   | 'piano'
   | 'drumKit'
   | 'amp'
@@ -53,6 +62,7 @@ export type RoomItemType =
   | 'photoFrame'
   | 'deskClock'
   | 'headphones'
+  | 'pillar'
   // Fixed to a wall
   | 'door'
   | 'window'

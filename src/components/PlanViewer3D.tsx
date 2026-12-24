@@ -953,8 +953,9 @@ function buildFloorItem(item: RoomItem, elevation: number, palette: ScenePalette
       frame.position.y = (h * 0.55) / 2;
       const mattress = box(w - 2, h * 0.5, d - 2, lighten(color, 0.25));
       mattress.position.y = h * 0.55 + (h * 0.5) / 2 - 1;
-      const headboard = box(w, h * 1.5, 2.5, darken(color, 0.35));
-      headboard.position.set(0, (h * 1.5) / 2, -d / 2 + 1.25);
+      const headboardHeight = item.properties.lowHeadboard ? h * 1.25 : h * 1.5;
+      const headboard = box(w, headboardHeight, 2.5, darken(color, 0.35));
+      headboard.position.set(0, headboardHeight / 2, -d / 2 + 1.25);
       add(frame);
       add(mattress);
       add(headboard);
@@ -970,6 +971,18 @@ function buildFloorItem(item: RoomItem, elevation: number, palette: ScenePalette
 
     case 'sofa':
     case 'armchair': {
+      if (item.properties.folded) {
+        const pad = box(w, h * 0.8, d * 0.7, color);
+        pad.position.y = h * 0.6;
+        add(pad);
+        for (const side of [-1, 1]) {
+          const brace = box(1, Math.hypot(w * 0.9, h * 0.85), 0.8, '#86878c');
+          brace.rotation.z = side * Math.atan2(w * 0.9, h * 0.85);
+          brace.position.set(0, h * 0.43, side * d * 0.41);
+          add(brace);
+        }
+        break;
+      }
       const armWidth = item.type === 'sofa' ? 6 : 5;
       const backDepth = item.type === 'sofa' ? 8 : 7;
       const seatHeight = h * 0.55;
@@ -994,7 +1007,49 @@ function buildFloorItem(item: RoomItem, elevation: number, palette: ScenePalette
       break;
     }
 
+    case 'pianoBench': {
+      const thickness = Math.min(h * 0.3, 3);
+      const cushion = box(w, thickness, d, color);
+      cushion.position.y = h - thickness / 2;
+      add(cushion);
+      legs(thickness, 1.1, 1.6);
+      break;
+    }
+
     case 'chair': {
+      if (item.properties.swivel) {
+        const frame = '#282d35';
+        const height = h * 0.4;
+        const radius = Math.min(w, d) * 0.44;
+        const stem = cylinder(1.5, height - 2, frame);
+        stem.position.y = height / 2;
+        const seat = box(w * 0.75, 3, d * 0.75, color);
+        seat.position.y = height;
+        const back = box(w * 0.72, h * 0.46, 2.5, color);
+        back.position.set(0, height + h * 0.23, -d * 0.38);
+        back.rotation.x = -0.1;
+        const rest = box(w * 0.46, h * 0.14, 3, frame);
+        rest.position.set(0, h * 0.93, -d * 0.41);
+        group.add(stem, seat, back, rest);
+        for (let i = 0; i < 5; i++) {
+          const angle = i * 2 * Math.PI / 5;
+          const spoke = box(1.6, 1.4, radius, frame);
+          spoke.rotation.y = angle;
+          spoke.position.set(Math.sin(angle) * radius / 2, 2.5, Math.cos(angle) * radius / 2);
+          const caster = cylinder(1.1, 1.6, frame);
+          caster.rotation.z = Math.PI / 2;
+          caster.position.set(spoke.position.x * 2, 1.1, spoke.position.z * 2);
+          group.add(spoke, caster);
+        }
+        for (const side of [-1, 1]) {
+          const post = box(1.5, 9, 2, frame);
+          post.position.set(side * w * 0.4, height + 4, -1);
+          const arm = box(3, 1.6, d * 0.52, frame);
+          arm.position.set(post.position.x, height + 9, 0);
+          group.add(post, arm);
+        }
+        break;
+      }
       const seatHeight = h * 0.52;
       const seat = box(w, 2.5, d, color);
       seat.position.y = seatHeight;
@@ -1368,6 +1423,30 @@ function buildFloorItem(item: RoomItem, elevation: number, palette: ScenePalette
           add(leg);
         }
       } else if (style === 'keyboard') {
+        if (item.properties.sharedChair) {
+          const body = box(w, 4, d * 0.78, color);
+          body.position.y = h - 2;
+          const keys = box(w * 0.93, 0.4, d * 0.42, '#faf9f4');
+          keys.position.set(0, h, d * 0.15);
+          group.add(body, keys);
+          for (let i = 1; i < 52; i++) {
+            if ([2, 5].includes(i % 7)) continue;
+            const key = box(w * 0.01, 0.45, d * 0.25, '#282932');
+            key.position.set((i / 52 - 0.5) * w * 0.93, h + 0.35, d * 0.06);
+            add(key);
+          }
+          const rise = h - 6;
+          const run = w * 0.54;
+          for (const side of [-1, 1]) {
+            const leg = box(1.3, Math.hypot(run, rise), 1.3, '#343745');
+            leg.rotation.z = side * Math.atan2(run, rise);
+            leg.position.set(0, rise / 2 + 1, side * 0.7);
+            const foot = box(1.5, 1.5, d, '#343745');
+            foot.position.set(side * run / 2, 0.75, 0);
+            group.add(leg, foot);
+          }
+          break;
+        }
         const board = box(w, 4, d, color);
         board.position.y = h - 2;
         add(board);
@@ -1392,9 +1471,15 @@ function buildFloorItem(item: RoomItem, elevation: number, palette: ScenePalette
         const fallboard = box(w - 6, 6, 2, darken(color, 0.3));
         fallboard.position.set(0, h * 0.6 + 4, d / 2 + 6);
         add(fallboard);
+        if (item.properties.separateBench) break;
         const bench = box(w * 0.4, 3, 12, darken(color, 0.1));
         bench.position.set(0, 18, d / 2 + 16);
         add(bench);
+        for (const x of [-1, 1]) {
+          const support = box(2, 16.5, 10, color);
+          support.position.set(x * w * 0.16, 8.25, d / 2 + 16);
+          add(support);
+        }
       }
       break;
     }
@@ -1543,17 +1628,119 @@ function buildFloorItem(item: RoomItem, elevation: number, palette: ScenePalette
       break;
     }
 
+    case 'speakerStand': {
+      const base = box(w, 0.6, d, color);
+      base.position.y = 0.3;
+      const column = cylinder(w * 0.12, h, darken(color, 0.28));
+      column.position.y = h / 2;
+      const top = box(w, 0.6, d, color);
+      top.position.y = h - 0.3;
+      group.add(base, column, top);
+      break;
+    }
+
+    case 'studioMonitor':
+    case 'subwoofer': {
+      const cabinet = box(w, h, d, color);
+      cabinet.position.y = h / 2;
+      add(cabinet);
+      if (item.type === 'studioMonitor') {
+        for (const [y, radius] of [[0.41, 0.38], [0.8, 0.2]]) {
+          const rim = cylinder(w * radius, 0.24, '#141820');
+          rim.rotation.x = Math.PI / 2;
+          rim.position.set(0, h * y, d / 2);
+          const cone = cylinder(w * radius * 0.74, 0.16, '#51555d');
+          cone.rotation.x = Math.PI / 2;
+          cone.position.set(0, h * y, d / 2 + 0.1);
+          group.add(rim, cone);
+        }
+      } else {
+        for (const side of [-1, 1]) {
+          const driver = cylinder(d * 0.34, 0.24, '#191c22');
+          driver.rotation.z = Math.PI / 2;
+          driver.position.set(side * w / 2, h / 2, 0);
+          add(driver);
+        }
+      }
+      const port = box(w * 0.8, h * 0.07, 0.2, '#12151b');
+      port.position.set(0, h * 0.09, d / 2);
+      add(port);
+      break;
+    }
+
+    case 'studioMic': {
+      const base = cylinder(w / 2, 0.6, '#303640');
+      base.position.y = 0.3;
+      const stem = cylinder(w * 0.04, h * 0.64, '#515863');
+      stem.position.y = h * 0.32;
+      const body = cylinder(w * 0.15, h * 0.2, '#343841');
+      body.position.y = h * 0.73;
+      const grille = box(w * 0.34, h * 0.18, d * 0.26, color, { metalness: 0.55 });
+      grille.position.y = h * 0.91;
+      group.add(base, stem, body, grille);
+      break;
+    }
+
+    case 'audioInterface':
+    case 'wirelessReceiver': {
+      const wireless = item.type === 'wirelessReceiver';
+      const thickness = h * (wireless ? 0.22 : 0.8);
+      const chassis = box(w, thickness, d, color);
+      chassis.position.y = thickness / 2;
+      add(chassis);
+      if (wireless) {
+        for (const side of [-1, 1]) {
+          const antenna = cylinder(0.1, h, '#1e2631');
+          antenna.position.set(side * w * 0.42, h / 2, -d * 0.44);
+          add(antenna);
+        }
+        const display = box(w * 0.42, thickness * 0.5, 0.1, '#8fdfc4');
+        display.position.set(0, thickness / 2, d / 2);
+        add(display);
+      } else {
+        for (const offset of [-0.37, -0.23, -0.09, 0.05, 0.29]) {
+          const knob = cylinder(w * (offset > 0.2 ? 0.13 : 0.05), h * 0.2, '#c6d4e6');
+          knob.position.set(offset * w, h * 0.9, 0);
+          add(knob);
+        }
+      }
+      break;
+    }
+
+    case 'handheldMic': {
+      const handle = cylinder(d * 0.28, w * 0.85, color);
+      handle.rotation.z = Math.PI / 2;
+      handle.position.set(-w * 0.075, h * 0.4, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(h / 2), material('#b0b7bf'));
+      head.position.set((w - h) / 2, h / 2, 0);
+      group.add(handle, head);
+      break;
+    }
+
+    case 'projector': {
+      const base = box(w, h * 0.13, d, darken(color, 0.24));
+      base.position.y = h * 0.065;
+      const housing = cylinder(Math.min(d / 2, h * 0.44), w * 0.96, color);
+      housing.rotation.z = Math.PI / 2;
+      housing.position.y = h * 0.56;
+      const lens = cylinder(w * 0.29, h * 0.1, '#263249');
+      lens.position.y = h * 0.95;
+      group.add(base, housing, lens);
+      break;
+    }
+
     case 'monitor': {
       const standBase = box(w / 3, 1.2, d, darken(color, 0.2));
       standBase.position.y = 0.6;
       add(standBase);
-      const neck = box(2.5, h * 0.3, 2, darken(color, 0.2));
-      neck.position.y = h * 0.15;
+      const standHeight = h * (w < h ? 0.2 : 0.3);
+      const neck = box(2.5, standHeight, 2, darken(color, 0.2));
+      neck.position.y = standHeight / 2;
       add(neck);
-      const panel = box(w, h * 0.7, 1.4, color);
-      panel.position.set(0, h * 0.3 + (h * 0.7) / 2, 0);
+      const panel = box(w, h - standHeight, 1.4, color);
+      panel.position.set(0, (h + standHeight) / 2, 0);
       add(panel);
-      const screen = box(w - 1.6, h * 0.7 - 1.6, 0.3, lighten(color, 0.55));
+      const screen = box(w - 1.6, h - standHeight - 1.6, 0.3, lighten(color, 0.55));
       screen.position.set(0, panel.position.y, 0.9);
       add(screen);
       break;

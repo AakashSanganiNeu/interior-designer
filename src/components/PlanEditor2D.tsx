@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { benchClearance, rightAisle, listeningTriangle } from '../models/bedroom';
 import { definitionFor } from '../models/catalog';
 import { ITEM_LIMITS, SPACE_LIMITS, clamp } from '../models/layout';
 import type { Layout, RoomItem, RoomItemType, Space, Vec2 } from '../models/layout';
 import type { Bounds } from '../utils/geometry';
 import {
   WALL_THICKNESS,
+  boundsOf,
   collidingItemIds,
   findSurfaceAt,
   footprintOf,
@@ -55,6 +57,7 @@ type Props = EditorHandlers & {
   selectedId: string | null;
   selectedSpaceId: string | null;
   settings: EditorSettings;
+  studioGuides: boolean;
   /** Light or dark plan colours; SVG attributes cannot read CSS variables. */
   palette: PlanPalette;
 };
@@ -64,6 +67,7 @@ export function PlanEditor2D({
   selectedId,
   selectedSpaceId,
   settings,
+  studioGuides,
   palette,
   ...handlers
 }: Props) {
@@ -76,6 +80,27 @@ export function PlanEditor2D({
   /** Surface currently under a dragged stackable item, highlighted as a target. */
   const [hostCandidate, setHostCandidate] = useState<string | null>(null);
 
+  const aisle = studioGuides ? rightAisle(layout) : null;
+  const bed = layout.items.find(item => item.type === 'bed');
+  const desk = layout.items.find(item => item.type === 'desk');
+  let crossGap = null;
+  if (studioGuides && bed && desk && bed.rotation % 90 === 0 && desk.rotation % 180 === 0) {
+    const a = boundsOf(footprintOf(bed));
+    const b = boundsOf(footprintOf(desk));
+    const left = Math.max(a.minX, b.minX);
+    const right = Math.min(a.maxX, b.maxX);
+    // Show the vertical gap for overlapping edges or nearly aligned corners (Default 7).
+    if (left - right <= 1) {
+      crossGap = {
+        x: (left + right) / 2,
+        top: Math.min(a.maxY, b.maxY),
+        bottom: Math.max(a.minY, b.minY),
+      };
+    }
+  }
+  const verticalGaps = [crossGap, studioGuides ? benchClearance(layout) : null];
+  const hosts = useMemo(() => new Set(layout.items.map(item => item.support?.hostId)), [layout.items]);
+  const triangle = studioGuides ? listeningTriangle(layout) : null;
   const bounds = useMemo(() => planBounds(layout), [layout]);
   const contentWidth = bounds.maxX - bounds.minX + MARGIN * 2;
   const contentHeight = bounds.maxY - bounds.minY + MARGIN * 2;
@@ -335,8 +360,11 @@ export function PlanEditor2D({
                   })
                 }
               >
+                <title>{item.label}</title>
                 <ItemGlyph item={item} palette={palette} />
-                <ItemLabel item={item} px={px} />
+                {!hosts.has(item.id) && (
+                  <ItemLabel item={item} px={px} />
+                )}
                 {colliding && (
                   <rect
                     x={-item.size.width / 2}
@@ -354,7 +382,7 @@ export function PlanEditor2D({
             );
           })}
 
-          {layout.spaces.map((space) => (
+          {layout.spaces.filter(space => layout.spaces.length > 1 || selectedSpace?.id === space.id).map((space) => (
             <SpaceLabel
               key={`label-${space.id}`}
               space={space}
@@ -364,6 +392,39 @@ export function PlanEditor2D({
               clashing={spaceClashes.has(space.id)}
             />
           ))}
+
+          {!selected && !selectedSpace && verticalGaps.map((gap, index) => gap && gap.bottom - gap.top > px(36) && (
+            <g key={index} pointerEvents="none" transform={`translate(${gap.x} ${gap.top})`}>
+              <path d={`M 0 0 V ${gap.bottom - gap.top} M ${-px(4)} 0 h ${px(8)} M ${-px(4)} ${gap.bottom - gap.top} h ${px(8)}`}
+                stroke={palette.dimensionInk} strokeWidth={px(1.25)} />
+              <text x={px(5)} y={(gap.bottom - gap.top) / 2} fontSize={px(12)} fill={palette.dimensionInk}>
+                {Math.round((gap.bottom - gap.top) * 10) / 10}″
+              </text>
+            </g>
+          ))}
+
+          {aisle && aisle.distance > px(42) && !selected && !selectedSpace && (
+            <g pointerEvents="none" transform={`translate(${aisle.start} ${aisle.y})`}>
+              <path
+                d={`M 0 0 H ${aisle.distance} M 0 ${-px(4)} v ${px(8)} M ${aisle.distance} ${-px(4)} v ${px(8)}`}
+                stroke={palette.dimensionInk} strokeWidth={px(1.25)}
+              />
+              <text x={aisle.distance / 2} y={-px(6)} textAnchor="middle" fontSize={px(12)} fill={palette.dimensionInk}>
+                {Math.round(aisle.distance * 10) / 10}″
+              </text>
+            </g>
+          )}
+
+          {triangle && !selected && !selectedSpace && (
+            <g pointerEvents="none">
+              <path
+                d={`M ${triangle.a.x} ${triangle.a.y} L ${triangle.point.x} ${triangle.point.y} L ${triangle.b.x} ${triangle.b.y}`}
+                fill="none" stroke={palette.accent} strokeWidth={px(1.6)}
+                strokeDasharray={`${px(6)} ${px(4)}`} opacity={0.8}
+              />
+              <circle cx={triangle.point.x} cy={triangle.point.y} r={px(6)} fill={palette.accent} stroke={palette.handleFill} strokeWidth={px(2)} />
+            </g>
+          )}
 
           {selectedSpace && (
             <SpaceOverlay
@@ -633,6 +694,7 @@ function HostHighlight({
 
 function ItemLabel({ item, px }: { item: RoomItem; px: (value: number) => number }) {
   const font = px(10);
+  if (item.type === 'pillar' || item.type === 'monitor' || item.type === 'piano' || item.type === 'plant') return null;
   const fits = item.size.width > font * item.label.length * 0.55 && item.size.depth > font * 1.6;
   if (!fits) return null;
   const upright = item.rotation > 90 && item.rotation < 270;

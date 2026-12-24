@@ -17,6 +17,18 @@ export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomI
   const line = { stroke: edge, strokeWidth: 0.5, fill: 'none' } as const;
 
   switch (item.type) {
+    case 'pillar':
+      return (
+        <g>
+          <Base w={w} d={d} fill={fill} edge={edge} radius={0} />
+          {[-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].map(step => (
+            <line key={step} stroke={edge} strokeWidth={0.5}
+              x1={w * (-0.5 + Math.max(0, step))} y1={d * (0.5 + Math.min(0, step))}
+              x2={w * (0.5 + Math.min(0, step))} y2={d * (-0.5 + Math.max(0, step))} />
+          ))}
+        </g>
+      );
+
     case 'bed': {
       const pillowWidth = w > 50 ? (w - 9) / 2 : w - 6;
       const pillows = w > 50 ? [-1, 1] : [0];
@@ -53,6 +65,7 @@ export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomI
 
     case 'sofa':
     case 'armchair': {
+      if (item.properties.folded) return <Base w={w} d={d} fill={fill} edge={edge} radius={1} />;
       const armWidth = item.type === 'sofa' ? 6 : 5;
       const backDepth = item.type === 'sofa' ? 8 : 7;
       const seats = item.type === 'sofa' ? Math.max(2, Math.round((w - armWidth * 2) / 28)) : 1;
@@ -80,7 +93,34 @@ export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomI
       );
     }
 
+    case 'pianoBench':
+      return (
+        <>
+          <Base w={w} d={d} fill={fill} edge={edge} radius={1.5} />
+          <rect x={-w * 0.44} y={-d * 0.4} width={w * 0.88} height={d * 0.8} rx={1}
+            fill="none" stroke={lighten(fill, 0.3)} strokeWidth={0.4} />
+        </>
+      );
+
     case 'chair':
+      if (item.properties.swivel) {
+        return (
+          <>
+            <circle r={Math.min(w, d) / 2} fill={fill} opacity={0.25} />
+            {[0, 72, 144, 216, 288].map(angle => (
+              <g key={angle} transform={`rotate(${angle})`}>
+                <path d={`M0 0 V${d * 0.44}`} stroke={edge} strokeWidth={1.5} />
+                <circle cy={d * 0.44} r={1.25} fill={edge} />
+              </g>
+            ))}
+            <Base w={w * 0.76} d={d * 0.76} fill={fill} edge={edge} radius={4} />
+            <rect x={-w * 0.36} y={-d * 0.46} width={w * 0.72} height={4} rx={2} fill={edge} />
+            {[-1, 1].map(side => (
+              <rect key={side} x={side * w * 0.4 - 1.5} y={-d / 4} width={3} height={d / 2} rx={1.5} fill={edge} />
+            ))}
+          </>
+        );
+      }
       return (
         <>
           <Base w={w} d={d} fill={fill} edge={edge} radius={2} />
@@ -556,6 +596,18 @@ export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomI
 
     case 'piano': {
       const style = String(item.properties.style ?? 'upright');
+      if (style === 'keyboard' && item.properties.sharedChair) {
+        return (
+          <>
+            {[-1, 1].map(side => <rect key={side} x={side * w * 0.27 - 0.8} y={-d / 2} width={1.6} height={d} fill="#393945" />)}
+            <Base w={w} d={d * 0.78} fill={fill} edge={edge} radius={1} />
+            <rect x={-w * 0.46} y={-d * 0.05} width={w * 0.92} height={d * 0.4} fill="#fff" stroke={edge} strokeWidth={0.4} />
+            {Array.from({length: 51}, (_, i) => [2, 5].includes((i + 1) % 7) ? null : (
+              <rect key={i} x={((i + 1) / 52 - 0.5) * w * 0.92 - 0.25} y={-d * 0.05} width={0.5} height={d * 0.24} fill="#242937" />
+            ))}
+          </>
+        );
+      }
       const keys = Math.max(6, Math.floor(w / 5));
       if (style === 'grand') {
         return (
@@ -573,6 +625,9 @@ export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomI
       return (
         <>
           <Base w={w} d={d} fill={fill} edge={edge} radius={1} />
+          {style === 'upright' && !item.properties.separateBench && (
+            <rect x={-w * 0.2} y={d / 2 + 10} width={w * 0.4} height={12} rx={1.5} fill={lighten(fill, 0.15)} stroke={edge} strokeWidth={0.45} />
+          )}
           <rect x={-w / 2 + 2} y={d / 2 - 8} width={w - 4} height={7} fill="#f6f5f1" stroke={edge} strokeWidth={0.4} />
           {Array.from({ length: keys }, (_, i) => {
             const x = -w / 2 + 2 + ((i + 1) * (w - 4)) / (keys + 1);
@@ -641,6 +696,69 @@ export function ItemGlyph({ item, palette = PLAN_PALETTES.light }: { item: RoomI
           <rect x={-w / 2 + 3} y={-d / 2 + 3} width={w - 6} height={d - 6} rx={4} fill={lighten(fill, 0.3)} stroke={edge} strokeWidth={0.4} />
           <circle cx={-w / 2 + 7} cy={0} r={1.6} fill={darken(fill, 0.3)} />
         </>
+      );
+
+    case 'speakerStand':
+      return <Base w={w} d={d} fill={lighten(fill, 0.58)} edge={edge} radius={1.2} />;
+
+    case 'studioMonitor':
+    case 'subwoofer':
+      return (
+        <>
+          <Base w={w} d={d} fill={fill} edge={edge} radius={0.7} />
+          <rect x={-w * 0.42} y={d * 0.3} width={w * 0.84} height={d * 0.12} rx={0.4} fill="#11161d" />
+          <circle cx={w * 0.3} cy={d * 0.36} r={0.35} fill="#5ee1ce" />
+        </>
+      );
+
+    case 'studioMic':
+      return (
+        <>
+          <circle r={w / 2} fill="#444852" stroke={edge} strokeWidth={0.4} />
+          <circle r={w * 0.34} {...line} stroke={lighten(fill, 0.5)} />
+          <rect x={-w * 0.2} y={-d * 0.14} width={w * 0.4} height={d * 0.28} rx={0.6} fill={fill} />
+        </>
+      );
+
+    case 'handheldMic':
+      return (
+        <>
+          <rect x={-w / 2} y={-d * 0.29} width={w * 0.9} height={d * 0.58} rx={0.4} fill={fill} />
+          <circle cx={w / 2 - d / 2} r={d / 2} fill="#b0b7bf" stroke={edge} strokeWidth={0.3} />
+        </>
+      );
+
+    case 'wirelessReceiver':
+    case 'audioInterface':
+      return (
+        <>
+          <Base w={w} d={d} fill={fill} edge={edge} radius={0.6} />
+          {item.type === 'audioInterface' ? (
+            <>
+              {[-0.37, -0.23, -0.09, 0.05].map(x => (
+                <circle key={x} cx={w * x} cy={-d * 0.12} r={w * 0.05} fill="#c6d4e6" />
+              ))}
+              <circle cx={w * 0.28} r={w * 0.13} fill="#bec8cf" stroke={edge} strokeWidth={0.2} />
+            </>
+          ) : <rect x={-w * 0.32} y={-d * 0.16} width={w * 0.64} height={d * 0.32} fill="#8fdfc4" />}
+        </>
+      );
+
+    case 'projector':
+      return (
+        <>
+          <Base w={w} d={d} fill={fill} edge={edge} radius={1.5} />
+          <circle r={w * 0.33} fill="#242935" />
+          <circle r={w * 0.19} fill="#82b6d4" />
+        </>
+      );
+
+    case 'headphones':
+      return (
+        <g stroke={fill} strokeWidth={w * 0.12} fill="none">
+          <path d={`M ${-w * 0.4} 0 A ${w * 0.4} ${d * 0.4} 0 1 1 ${w * 0.4} 0`} />
+          {[-1, 1].map(side => <ellipse key={side} cx={side * w * 0.32} cy={d * 0.1} rx={w * 0.1} ry={d * 0.24} />)}
+        </g>
       );
 
     case 'monitor':

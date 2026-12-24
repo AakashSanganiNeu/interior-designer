@@ -13,6 +13,12 @@ Then open http://localhost:5173.
 
 ## Using it
 
+- **Bedroom · Recommended** opens on first use. The plan shows the 60″ desk between two
+  speaker stands, the piano at the window and the bed along the entry wall. Choose **All
+  rooms** to include the bathroom and closet in the view. Exports always include all rooms.
+  The planner reopens your last saved plan on later visits. Use **Duplicate** to try changes
+  in a separate copy.
+
 - **Rooms** — pick a kind from **Add a room** in the palette (living room, bedroom, kitchen,
   bathroom, closet, hallway, office, or a generic room you can rename). The new room appears
   beside the selected one and gets a door in the wall they share. Drag a room by its floor to
@@ -68,7 +74,7 @@ Lengths are stored in inches everywhere; only the renderers convert to pixels or
 | --- | --- |
 | `src/models/layout.ts` | `Layout`, `Space` and `RoomItem` types, limits, room defaults |
 | `src/models/catalog.ts` | the item catalogue: sizes, colours, presets, surface/stackable/wall flags |
-| `src/models/sample.ts` | the furnished one-bedroom apartment shown on first run |
+| `src/models/sample.ts` | the furnished apartment available from Sample |
 | `src/state/layoutStore.ts` | reducer, undo/redo, and the invariants every room and item must satisfy |
 | `src/state/plans.ts` | the saved-plan library in `localStorage`, and the legacy migrations |
 | `src/state/settings.ts` | snap/grid/clash/theme preferences, persisted per browser |

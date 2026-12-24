@@ -1,0 +1,524 @@
+{
+  "version": 2,
+  "savedAt": "2026-12-24T07:01:07.728Z",
+  "layout": {
+    "name": "Bedroom aug",
+    "defaultHeight": 96,
+    "spaces": [
+      {
+        "id": "space-my17fpsg-8",
+        "name": "Bedroom aug",
+        "kind": "other",
+        "x": 0,
+        "y": 0,
+        "width": 168,
+        "depth": 120,
+        "height": 96
+      },
+      {
+        "id": "space-my17fpsg-9",
+        "name": "Closet",
+        "kind": "closet",
+        "x": 173,
+        "y": 69,
+        "width": 70,
+        "depth": 50,
+        "height": 96
+      },
+      {
+        "id": "space-my17fpsg-a",
+        "name": "Bathroom",
+        "kind": "bathroom",
+        "x": 173,
+        "y": 0,
+        "width": 70,
+        "depth": 67,
+        "height": 96
+      }
+    ],
+    "items": [
+      {
+        "id": "item-my17fpsg-14",
+        "type": "door",
+        "label": "Doorway",
+        "position": {
+          "x": 170.5,
+          "y": 94
+        },
+        "size": {
+          "width": 50,
+          "depth": 5,
+          "height": 80
+        },
+        "rotation": 270,
+        "color": "#c8ccd6",
+        "properties": {
+          "style": "bifold",
+          "swing": "in-left"
+        },
+        "support": null
+      },
+      {
+        "id": "item-my17fpsg-15",
+        "type": "door",
+        "label": "Doorway",
+        "position": {
+          "x": 170.5,
+          "y": 33.5
+        },
+        "size": {
+          "width": 21,
+          "depth": 5,
+          "height": 80
+        },
+        "rotation": 270,
+        "color": "#c8ccd6",
+        "properties": {
+          "style": "hinged",
+          "swing": "in-left"
+        },
+        "support": null
+      },
+      {
+        "id": "item-ms5b9eb9-2",
+        "type": "nightstand",
+        "label": "Nightstand",
+        "support": null,
+        "position": {
+          "x": 120,
+          "y": 8
+        },
+        "size": {
+          "width": 18,
+          "depth": 16,
+          "height": 24
+        },
+        "rotation": 0,
+        "color": "#9a7a5c",
+        "properties": {
+          "drawers": 1
+        }
+      },
+      {
+        "id": "item-ms5b9eb9-4",
+        "type": "desk",
+        "label": "Desk",
+        "support": null,
+        "position": {
+          "x": 42,
+          "y": 93
+        },
+        "size": {
+          "width": 60,
+          "depth": 25,
+          "height": 30
+        },
+        "rotation": 0,
+        "color": "#c3a375",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-5",
+        "type": "chair",
+        "label": "Chair",
+        "support": null,
+        "position": {
+          "x": 42,
+          "y": 60
+        },
+        "size": {
+          "width": 18,
+          "depth": 18,
+          "height": 34
+        },
+        "rotation": 0,
+        "color": "#c98f6b",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-6",
+        "type": "bookshelf",
+        "label": "Bookshelf",
+        "support": null,
+        "position": {
+          "x": 27,
+          "y": 10.606601717798213
+        },
+        "size": {
+          "width": 18,
+          "depth": 12,
+          "height": 40
+        },
+        "rotation": 0,
+        "color": "#a2764f",
+        "properties": {
+          "shelves": 5
+        }
+      },
+      {
+        "id": "item-ms5b9eb9-8",
+        "type": "plant",
+        "label": "Plant",
+        "support": null,
+        "position": {
+          "x": 105,
+          "y": 6
+        },
+        "size": {
+          "width": 12,
+          "depth": 12,
+          "height": 48
+        },
+        "rotation": 0,
+        "color": "#6fa96b",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-9",
+        "type": "lamp",
+        "label": "Floor lamp",
+        "support": null,
+        "position": {
+          "x": 7,
+          "y": 113
+        },
+        "size": {
+          "width": 14,
+          "depth": 14,
+          "height": 60
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-a",
+        "type": "window",
+        "label": "Window",
+        "support": null,
+        "position": {
+          "x": -2.5,
+          "y": 69
+        },
+        "size": {
+          "width": 36,
+          "depth": 5,
+          "height": 48
+        },
+        "rotation": 270,
+        "color": "#9ed2e6",
+        "properties": {
+          "sillHeight": 32
+        }
+      },
+      {
+        "id": "item-ms5b9eb9-b",
+        "type": "door",
+        "label": "Door",
+        "support": null,
+        "position": {
+          "x": 147,
+          "y": -2.5
+        },
+        "size": {
+          "width": 32,
+          "depth": 5,
+          "height": 80
+        },
+        "rotation": 0,
+        "color": "#c8ccd6",
+        "properties": {
+          "style": "hinged",
+          "swing": "in-right"
+        }
+      },
+      {
+        "id": "item-ms5bphms-n",
+        "type": "lamp",
+        "label": "Floor lamp",
+        "support": null,
+        "position": {
+          "x": 159,
+          "y": 115.5
+        },
+        "size": {
+          "width": 9,
+          "depth": 9,
+          "height": 60
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5bqem8-r",
+        "type": "door",
+        "label": "Door",
+        "support": null,
+        "position": {
+          "x": 170.5,
+          "y": 95.47256518201436
+        },
+        "size": {
+          "width": 30,
+          "depth": 5,
+          "height": 80
+        },
+        "rotation": 270,
+        "color": "#c8ccd6",
+        "properties": {
+          "style": "bifold",
+          "swing": "out-right"
+        }
+      },
+      {
+        "id": "item-msflvqcn-1",
+        "type": "toilet",
+        "label": "Toilet",
+        "support": null,
+        "position": {
+          "x": 206,
+          "y": 21
+        },
+        "size": {
+          "width": 20,
+          "depth": 28,
+          "height": 30
+        },
+        "rotation": 0,
+        "color": "#f2f4f7",
+        "properties": {}
+      },
+      {
+        "id": "item-msflw7sk-2",
+        "type": "laptop",
+        "label": "Laptop",
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": 3.36777869765522e-16,
+            "y": -4.368272016354702
+          },
+          "rotationOffset": 180
+        },
+        "position": {
+          "x": 42,
+          "y": 88.6317279836453
+        },
+        "size": {
+          "width": 13,
+          "depth": 10,
+          "height": 8
+        },
+        "rotation": 180,
+        "color": "#5b6068",
+        "properties": {}
+      },
+      {
+        "id": "item-msflwprq-3",
+        "type": "monitor",
+        "label": "Monitor",
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": -15,
+            "y": 6.500000000000001
+          },
+          "rotationOffset": 180
+        },
+        "position": {
+          "x": 27,
+          "y": 99.5
+        },
+        "size": {
+          "width": 24,
+          "depth": 8,
+          "height": 20
+        },
+        "rotation": 180,
+        "color": "#3c4048",
+        "properties": {}
+      },
+      {
+        "id": "item-msflwzyr-4",
+        "type": "monitor",
+        "label": "Monitor",
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": 15,
+            "y": 6.500000000000003
+          },
+          "rotationOffset": 180
+        },
+        "position": {
+          "x": 57,
+          "y": 99.5
+        },
+        "size": {
+          "width": 24,
+          "depth": 8,
+          "height": 20
+        },
+        "rotation": 180,
+        "color": "#3c4048",
+        "properties": {}
+      },
+      {
+        "id": "item-msflxlda-5",
+        "type": "mirror",
+        "label": "Mirror",
+        "support": null,
+        "position": {
+          "x": 144,
+          "y": 122.5
+        },
+        "size": {
+          "width": 24,
+          "depth": 1.5,
+          "height": 36
+        },
+        "rotation": 180,
+        "color": "#cfe0ea",
+        "properties": {
+          "mountHeight": 54
+        }
+      },
+      {
+        "id": "item-msflz4ev-6",
+        "type": "bathtub",
+        "label": "Bathtub",
+        "support": null,
+        "position": {
+          "x": 231,
+          "y": 38.5
+        },
+        "size": {
+          "width": 57,
+          "depth": 24,
+          "height": 22
+        },
+        "rotation": 90,
+        "color": "#f0f4f8",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm0ge3-8",
+        "type": "sink",
+        "label": "Sink / vanity",
+        "support": null,
+        "position": {
+          "x": 183.5,
+          "y": 18
+        },
+        "size": {
+          "width": 21,
+          "depth": 21,
+          "height": 34
+        },
+        "rotation": 0,
+        "color": "#e9edf2",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm1g7l-9",
+        "type": "table",
+        "label": "Table",
+        "support": null,
+        "position": {
+          "x": 144,
+          "y": 112.5
+        },
+        "size": {
+          "width": 21,
+          "depth": 15,
+          "height": 30
+        },
+        "rotation": 0,
+        "color": "#b98a5a",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm3kkf-a",
+        "type": "lamp",
+        "label": "Floor lamp",
+        "support": null,
+        "position": {
+          "x": 7.5,
+          "y": 7.5
+        },
+        "size": {
+          "width": 15,
+          "depth": 15,
+          "height": 60
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm5x9w-c",
+        "type": "tableLamp",
+        "label": "Table lamp",
+        "support": {
+          "hostId": "item-ms5b9eb9-2",
+          "offset": {
+            "x": 0,
+            "y": -2
+          },
+          "rotationOffset": 0
+        },
+        "position": {
+          "x": 120,
+          "y": 6
+        },
+        "size": {
+          "width": 9,
+          "depth": 9,
+          "height": 20
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-mtthw1ep-2",
+        "type": "bed",
+        "label": "Full bed",
+        "support": null,
+        "position": {
+          "x": 102,
+          "y": 82.5
+        },
+        "size": {
+          "width": 54,
+          "depth": 75,
+          "height": 24
+        },
+        "rotation": 180,
+        "color": "#8ea9db",
+        "properties": {}
+      },
+      {
+        "id": "item-my17p6mf-16",
+        "type": "piano",
+        "label": "Piano",
+        "position": {
+          "x": 7.500000000000004,
+          "y": 51
+        },
+        "size": {
+          "width": 51,
+          "depth": 15,
+          "height": 50
+        },
+        "rotation": 270,
+        "color": "#2e3138",
+        "properties": {
+          "style": "upright"
+        },
+        "support": null
+      }
+    ]
+  }
+}

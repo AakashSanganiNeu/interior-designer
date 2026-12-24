@@ -173,7 +173,8 @@
   .workspace {
     grid-template-columns: minmax(0, 1fr);
     /* Rows size to their content and the whole workspace scrolls. */
-    grid-template-rows: auto auto auto;
+    grid-template-rows: max-content max-content max-content;
+    align-content: start;
     overflow-y: auto;
   }
 
@@ -198,5 +199,46 @@
 
   .panel {
     max-height: 46vh;
+  }
+
+  .workspace > .panel {
+    min-height: 320px;
+  }
+
+  .workspace > .palette {
+    order: 1;
+  }
+
+  .toolbar__group {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .toolbar__plans {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .app {
+    height: auto;
+  }
+
+  .toolbar__row,
+  .toolbar__group {
+    gap: 5px;
+  }
+
+  .toolbar__row {
+    justify-content: space-between;
+  }
+
+  .toolbar__status,
+  .toolbar__group--actions {
+    margin-left: 0;
+  }
+
+  .workspace--2d .stage {
+    grid-template-rows: minmax(300px, 92vw);
   }
 }

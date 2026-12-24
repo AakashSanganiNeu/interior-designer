@@ -1,0 +1,800 @@
+{
+  "version": 2,
+  "savedAt": "2026-12-24T07:26:36.791Z",
+  "layout": {
+    "name": "Bedroom · Default 4",
+    "defaultHeight": 96,
+    "spaces": [
+      {
+        "id": "space-my17fpsg-8",
+        "name": "Bedroom",
+        "kind": "bedroom",
+        "x": 0,
+        "y": 0,
+        "width": 168,
+        "depth": 120,
+        "height": 96
+      },
+      {
+        "id": "space-my17fpsg-9",
+        "name": "Closet",
+        "kind": "closet",
+        "x": 173,
+        "y": 69,
+        "width": 70,
+        "depth": 50,
+        "height": 96
+      },
+      {
+        "id": "space-my17fpsg-a",
+        "name": "Bathroom",
+        "kind": "bathroom",
+        "x": 173,
+        "y": 0,
+        "width": 70,
+        "depth": 67,
+        "height": 96
+      }
+    ],
+    "items": [
+      {
+        "id": "item-my17fpsg-14",
+        "type": "door",
+        "label": "Doorway",
+        "support": null,
+        "position": {
+          "x": 170.5,
+          "y": 94
+        },
+        "size": {
+          "width": 50,
+          "depth": 5,
+          "height": 80
+        },
+        "rotation": 270,
+        "color": "#c8ccd6",
+        "properties": {
+          "style": "bifold",
+          "swing": "in-left"
+        }
+      },
+      {
+        "id": "item-my17fpsg-15",
+        "type": "door",
+        "label": "Doorway",
+        "support": null,
+        "position": {
+          "x": 170.5,
+          "y": 33.5
+        },
+        "size": {
+          "width": 21,
+          "depth": 5,
+          "height": 80
+        },
+        "rotation": 270,
+        "color": "#c8ccd6",
+        "properties": {
+          "style": "hinged",
+          "swing": "in-left"
+        }
+      },
+      {
+        "id": "item-ms5b9eb9-2",
+        "type": "nightstand",
+        "label": "Nightstand",
+        "support": null,
+        "position": {
+          "x": 120,
+          "y": 62
+        },
+        "size": {
+          "width": 18,
+          "depth": 16,
+          "height": 24
+        },
+        "rotation": 0,
+        "color": "#9a7a5c",
+        "properties": {
+          "drawers": 1
+        }
+      },
+      {
+        "id": "item-ms5b9eb9-4",
+        "type": "desk",
+        "label": "Desk",
+        "support": null,
+        "position": {
+          "x": 13.5,
+          "y": 69
+        },
+        "size": {
+          "width": 60,
+          "depth": 25,
+          "height": 30
+        },
+        "rotation": 270,
+        "color": "#c3a375",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-5",
+        "type": "chair",
+        "label": "Chair",
+        "support": null,
+        "position": {
+          "x": 36,
+          "y": 41
+        },
+        "size": {
+          "width": 18,
+          "depth": 18,
+          "height": 34
+        },
+        "rotation": 90,
+        "color": "#c98f6b",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-6",
+        "type": "bookshelf",
+        "label": "Bookshelf",
+        "support": null,
+        "position": {
+          "x": 94,
+          "y": 114
+        },
+        "size": {
+          "width": 18,
+          "depth": 12,
+          "height": 40
+        },
+        "rotation": 180,
+        "color": "#a2764f",
+        "properties": {
+          "shelves": 5
+        }
+      },
+      {
+        "id": "item-ms5b9eb9-8",
+        "type": "plant",
+        "label": "Plant",
+        "support": null,
+        "position": {
+          "x": 47,
+          "y": 7
+        },
+        "size": {
+          "width": 12,
+          "depth": 12,
+          "height": 48
+        },
+        "rotation": 0,
+        "color": "#6fa96b",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-9",
+        "type": "lamp",
+        "label": "Spare floor lamp",
+        "support": null,
+        "position": {
+          "x": 234,
+          "y": 110
+        },
+        "size": {
+          "width": 14,
+          "depth": 14,
+          "height": 60
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-ms5b9eb9-a",
+        "type": "window",
+        "label": "Window",
+        "support": null,
+        "position": {
+          "x": -2.5,
+          "y": 69
+        },
+        "size": {
+          "width": 36,
+          "depth": 5,
+          "height": 48
+        },
+        "rotation": 270,
+        "color": "#9ed2e6",
+        "properties": {
+          "sillHeight": 32
+        }
+      },
+      {
+        "id": "item-ms5b9eb9-b",
+        "type": "door",
+        "label": "Door",
+        "support": null,
+        "position": {
+          "x": 147,
+          "y": -2.5
+        },
+        "size": {
+          "width": 32,
+          "depth": 5,
+          "height": 80
+        },
+        "rotation": 0,
+        "color": "#c8ccd6",
+        "properties": {
+          "style": "hinged",
+          "swing": "in-right"
+        }
+      },
+      {
+        "id": "item-ms5bphms-n",
+        "type": "lamp",
+        "label": "Floor lamp",
+        "support": null,
+        "position": {
+          "x": 5,
+          "y": 18
+        },
+        "size": {
+          "width": 9,
+          "depth": 9,
+          "height": 60
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-msflvqcn-1",
+        "type": "toilet",
+        "label": "Toilet",
+        "support": null,
+        "position": {
+          "x": 206,
+          "y": 21
+        },
+        "size": {
+          "width": 20,
+          "depth": 28,
+          "height": 30
+        },
+        "rotation": 0,
+        "color": "#f2f4f7",
+        "properties": {}
+      },
+      {
+        "id": "item-msflw7sk-2",
+        "type": "laptop",
+        "label": "Laptop",
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": 0,
+            "y": 7
+          },
+          "rotationOffset": 0
+        },
+        "position": {
+          "x": 20.5,
+          "y": 69
+        },
+        "size": {
+          "width": 13,
+          "depth": 10,
+          "height": 8
+        },
+        "rotation": 270,
+        "color": "#5b6068",
+        "properties": {}
+      },
+      {
+        "id": "item-msflwprq-3",
+        "type": "monitor",
+        "label": "Monitor",
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": -12.5,
+            "y": -5
+          },
+          "rotationOffset": 0
+        },
+        "position": {
+          "x": 8.500000000000004,
+          "y": 81.5
+        },
+        "size": {
+          "width": 24,
+          "depth": 8,
+          "height": 20
+        },
+        "rotation": 270,
+        "color": "#3c4048",
+        "properties": {}
+      },
+      {
+        "id": "item-msflwzyr-4",
+        "type": "monitor",
+        "label": "Monitor",
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": 12.5,
+            "y": -5
+          },
+          "rotationOffset": 0
+        },
+        "position": {
+          "x": 8.499999999999996,
+          "y": 56.5
+        },
+        "size": {
+          "width": 24,
+          "depth": 8,
+          "height": 20
+        },
+        "rotation": 270,
+        "color": "#3c4048",
+        "properties": {}
+      },
+      {
+        "id": "item-msflxlda-5",
+        "type": "mirror",
+        "label": "Mirror",
+        "support": null,
+        "position": {
+          "x": 144,
+          "y": 122.5
+        },
+        "size": {
+          "width": 24,
+          "depth": 1.5,
+          "height": 36
+        },
+        "rotation": 180,
+        "color": "#cfe0ea",
+        "properties": {
+          "mountHeight": 54
+        }
+      },
+      {
+        "id": "item-msflz4ev-6",
+        "type": "bathtub",
+        "label": "Bathtub",
+        "support": null,
+        "position": {
+          "x": 231,
+          "y": 38.5
+        },
+        "size": {
+          "width": 57,
+          "depth": 24,
+          "height": 22
+        },
+        "rotation": 90,
+        "color": "#f0f4f8",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm0ge3-8",
+        "type": "sink",
+        "label": "Sink / vanity",
+        "support": null,
+        "position": {
+          "x": 183.5,
+          "y": 18
+        },
+        "size": {
+          "width": 21,
+          "depth": 21,
+          "height": 34
+        },
+        "rotation": 0,
+        "color": "#e9edf2",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm1g7l-9",
+        "type": "table",
+        "label": "Table",
+        "support": null,
+        "position": {
+          "x": 118,
+          "y": 112.5
+        },
+        "size": {
+          "width": 21,
+          "depth": 15,
+          "height": 30
+        },
+        "rotation": 180,
+        "color": "#b98a5a",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm3kkf-a",
+        "type": "lamp",
+        "label": "Spare floor lamp",
+        "support": null,
+        "position": {
+          "x": 234,
+          "y": 78
+        },
+        "size": {
+          "width": 15,
+          "depth": 15,
+          "height": 60
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-msfm5x9w-c",
+        "type": "tableLamp",
+        "label": "Table lamp",
+        "support": {
+          "hostId": "item-ms5b9eb9-2",
+          "offset": {
+            "x": 4.25,
+            "y": -2
+          },
+          "rotationOffset": 0
+        },
+        "position": {
+          "x": 124.25,
+          "y": 60
+        },
+        "size": {
+          "width": 9,
+          "depth": 9,
+          "height": 20
+        },
+        "rotation": 0,
+        "color": "#e2c96b",
+        "properties": {}
+      },
+      {
+        "id": "item-mtthw1ep-2",
+        "type": "bed",
+        "label": "Full bed",
+        "support": null,
+        "position": {
+          "x": 91.5,
+          "y": 27.000000000000004
+        },
+        "size": {
+          "width": 54,
+          "depth": 75,
+          "height": 24
+        },
+        "rotation": 90,
+        "color": "#8ea9db",
+        "properties": {}
+      },
+      {
+        "id": "item-my17p6mf-16",
+        "type": "piano",
+        "label": "Piano",
+        "support": null,
+        "position": {
+          "x": 58,
+          "y": 112.5
+        },
+        "size": {
+          "width": 51,
+          "depth": 15,
+          "height": 50
+        },
+        "rotation": 180,
+        "color": "#2e3138",
+        "properties": {
+          "style": "upright"
+        }
+      },
+      {
+        "id": "studio-stand-L",
+        "type": "speakerStand",
+        "label": "Speaker stand",
+        "position": {
+          "x": 8.000000000000007,
+          "y": 106
+        },
+        "size": {
+          "width": 14,
+          "depth": 14,
+          "height": 36
+        },
+        "rotation": 270,
+        "color": "#585e67",
+        "properties": {},
+        "support": null
+      },
+      {
+        "id": "studio-lp-L",
+        "type": "studioMonitor",
+        "label": "Kali LP-6 V2 · L",
+        "position": {
+          "x": 8.000000000000007,
+          "y": 106
+        },
+        "size": {
+          "width": 8.75,
+          "depth": 10.25,
+          "height": 14.125
+        },
+        "rotation": 300,
+        "color": "#303642",
+        "properties": {},
+        "support": {
+          "hostId": "studio-stand-L",
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "rotationOffset": 30
+        }
+      },
+      {
+        "id": "studio-stand-R",
+        "type": "speakerStand",
+        "label": "Speaker stand",
+        "position": {
+          "x": 7.999999999999993,
+          "y": 32
+        },
+        "size": {
+          "width": 14,
+          "depth": 14,
+          "height": 36
+        },
+        "rotation": 270,
+        "color": "#585e67",
+        "properties": {},
+        "support": null
+      },
+      {
+        "id": "studio-lp-R",
+        "type": "studioMonitor",
+        "label": "Kali LP-6 V2 · R",
+        "position": {
+          "x": 7.999999999999993,
+          "y": 32
+        },
+        "size": {
+          "width": 8.75,
+          "depth": 10.25,
+          "height": 14.125
+        },
+        "rotation": 240,
+        "color": "#303642",
+        "properties": {},
+        "support": {
+          "hostId": "studio-stand-R",
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "rotationOffset": 330
+        }
+      },
+      {
+        "id": "studio-ssl",
+        "type": "audioInterface",
+        "label": "SSL 12",
+        "position": {
+          "x": 21.499999999999996,
+          "y": 50
+        },
+        "size": {
+          "width": 11.3,
+          "depth": 6.1,
+          "height": 2.31
+        },
+        "rotation": 270,
+        "color": "#424853",
+        "properties": {},
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": 19,
+            "y": 8
+          },
+          "rotationOffset": 0
+        }
+      },
+      {
+        "id": "studio-phones",
+        "type": "headphones",
+        "label": "Headphones",
+        "position": {
+          "x": 21.500000000000004,
+          "y": 88
+        },
+        "size": {
+          "width": 8,
+          "depth": 8,
+          "height": 10
+        },
+        "rotation": 270,
+        "color": "#3a3e45",
+        "properties": {},
+        "support": {
+          "hostId": "item-ms5b9eb9-4",
+          "offset": {
+            "x": -19,
+            "y": 8
+          },
+          "rotationOffset": 0
+        }
+      },
+      {
+        "id": "studio-sub",
+        "type": "subwoofer",
+        "label": "Kali WS-6.2",
+        "position": {
+          "x": 28,
+          "y": 10
+        },
+        "size": {
+          "width": 12.2,
+          "depth": 11,
+          "height": 14.5
+        },
+        "rotation": 0,
+        "color": "#363943",
+        "properties": {},
+        "support": null
+      },
+      {
+        "id": "studio-pillar",
+        "type": "pillar",
+        "label": "Pillar",
+        "position": {
+          "x": 6,
+          "y": 6
+        },
+        "size": {
+          "width": 12,
+          "depth": 12,
+          "height": 96
+        },
+        "rotation": 0,
+        "color": "#8994a7",
+        "properties": {},
+        "support": null
+      },
+      {
+        "id": "studio-receiver",
+        "type": "wirelessReceiver",
+        "label": "Shure GLX-D+ receiver",
+        "position": {
+          "x": 94,
+          "y": 115.5
+        },
+        "size": {
+          "width": 7.2,
+          "depth": 4.8,
+          "height": 7.3
+        },
+        "rotation": 180,
+        "color": "#384550",
+        "properties": {},
+        "support": {
+          "hostId": "item-ms5b9eb9-6",
+          "offset": {
+            "x": 0,
+            "y": -1.5
+          },
+          "rotationOffset": 0
+        }
+      },
+      {
+        "id": "studio-sm58",
+        "type": "handheldMic",
+        "label": "Shure GLXD2+ / SM58",
+        "position": {
+          "x": 94,
+          "y": 110.5
+        },
+        "size": {
+          "width": 9.7,
+          "depth": 2.2,
+          "height": 2.2
+        },
+        "rotation": 180,
+        "color": "#4a505b",
+        "properties": {},
+        "support": {
+          "hostId": "item-ms5b9eb9-6",
+          "offset": {
+            "x": 0,
+            "y": 3.5
+          },
+          "rotationOffset": 0
+        }
+      },
+      {
+        "id": "studio-akg",
+        "type": "studioMic",
+        "label": "AKG C414 XLII",
+        "position": {
+          "x": 113,
+          "y": 111.5
+        },
+        "size": {
+          "width": 8,
+          "depth": 8,
+          "height": 18
+        },
+        "rotation": 180,
+        "color": "#cda45a",
+        "properties": {},
+        "support": {
+          "hostId": "item-msfm1g7l-9",
+          "offset": {
+            "x": 5,
+            "y": 1
+          },
+          "rotationOffset": 0
+        }
+      },
+      {
+        "id": "studio-neumann",
+        "type": "studioMic",
+        "label": "Neumann TLM 103",
+        "position": {
+          "x": 123,
+          "y": 111.5
+        },
+        "size": {
+          "width": 8,
+          "depth": 8,
+          "height": 18
+        },
+        "rotation": 180,
+        "color": "#9c9da3",
+        "properties": {},
+        "support": {
+          "hostId": "item-msfm1g7l-9",
+          "offset": {
+            "x": -5,
+            "y": 1
+          },
+          "rotationOffset": 0
+        }
+      },
+      {
+        "id": "studio-gv50",
+        "type": "projector",
+        "label": "BenQ GV50",
+        "position": {
+          "x": 115,
+          "y": 64
+        },
+        "size": {
+          "width": 5.12,
+          "depth": 7.54,
+          "height": 8.31
+        },
+        "rotation": 0,
+        "color": "#e3ded3",
+        "properties": {},
+        "support": {
+          "hostId": "item-ms5b9eb9-2",
+          "offset": {
+            "x": -5,
+            "y": 2
+          },
+          "rotationOffset": 0
+        }
+      }
+    ]
+  }
+}
